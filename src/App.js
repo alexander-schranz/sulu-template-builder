@@ -636,7 +636,9 @@ export default function App() {
       }
       const param = doc.createElementNS(NS, "param");
       param.setAttribute("name", name);
-      param.setAttribute("value", "");
+      if (paramDraft.option)
+        labelNode(doc, param, paramDraft.value || name, project.locale);
+      else param.setAttribute("value", paramDraft.value || "");
       parent.appendChild(param);
     });
     setParamDraft(null);
@@ -871,51 +873,183 @@ export default function App() {
       </div>
     );
   }
+  function parameterDraft(target = null, option = false) {
+    if (!paramDraft || paramDraft.target !== target) return null;
+    return (
+      <form className="inline-param-editor" onSubmit={saveParameter}>
+        <div className="parameter-draft-heading">
+          <strong>{option ? "New option" : "New parameter"}</strong>
+          <button
+            type="button"
+            className="parameter-remove"
+            aria-label="Cancel adding parameter"
+            onClick={() => setParamDraft(null)}
+          >
+            <Icon name="su-times" size={12} />
+          </button>
+        </div>
+        <Label>
+          {option ? "Option value" : "Parameter name"}
+          <Input
+            autoFocus
+            placeholder={option ? "e.g. featured" : "e.g. default_value"}
+            value={paramDraft.name}
+            onChange={(event) =>
+              setParamDraft((d) => ({
+                ...d,
+                name: event.target.value,
+                error: "",
+              }))
+            }
+          />
+        </Label>
+        <Label>
+          {option ? "Option title" : "Value"}{" "}
+          {option && (
+            <span className="input-locale">{project.locale.toUpperCase()}</span>
+          )}
+          <Input
+            placeholder={option ? "e.g. Featured" : "Parameter value"}
+            value={paramDraft.value || ""}
+            onChange={(event) =>
+              setParamDraft((d) => ({ ...d, value: event.target.value }))
+            }
+          />
+        </Label>
+        {paramDraft.error && <p role="alert">{paramDraft.error}</p>}
+        <footer>
+          <Button type="button" onClick={() => setParamDraft(null)}>
+            Cancel
+          </Button>
+          <Button type="submit" className="primary">
+            {option ? "Add option" : "Add parameter"}
+          </Button>
+        </footer>
+      </form>
+    );
+  }
   function renderParams(container) {
-    return children(container, "param").map((param) => {
-      const path = nodePath(param);
-      const name = param.getAttribute("name");
+    const options =
+      container?.localName === "param" &&
+      container.getAttribute("name") === "values" &&
+      ["single_select", "select"].includes(selectedNode?.getAttribute("type"));
+    return children(container, "param").map((param, index) => {
+      const path = nodePath(param),
+        name = param.getAttribute("name");
+      const collection = param.getAttribute("type") === "collection";
+      const optionCollection =
+        collection &&
+        name === "values" &&
+        ["single_select", "select"].includes(
+          selectedNode?.getAttribute("type"),
+        );
+      const value = param.hasAttribute("value")
+        ? param.getAttribute("value")
+        : Array.from(param.childNodes)
+            .filter((node) => node.nodeType === 3)
+            .map((node) => node.nodeValue)
+            .join("")
+            .trim();
+      const remove = (
+        <button
+          type="button"
+          className="parameter-remove"
+          aria-label={"Remove parameter " + name}
+          title={"Remove " + name}
+          onClick={() =>
+            mutate((doc) => {
+              const target = byPath(doc, path);
+              target.parentNode.removeChild(target);
+            })
+          }
+        >
+          <Icon name="su-trash-alt" size={13} />
+        </button>
+      );
       return (
-        <div className="parameter-row" key={path}>
-          {param.getAttribute("type") === "collection" ? (
+        <div
+          className={
+            "parameter-row" +
+            (collection ? " parameter-collection" : "") +
+            (options ? " option-editor-row" : "")
+          }
+          key={path}
+        >
+          <div className="parameter-heading">
+            {collection ? (
+              <strong>
+                {optionCollection ? "Options" : name}
+                <small>{children(param, "param").length}</small>
+              </strong>
+            ) : options ? (
+              <span>Option {index + 1}</span>
+            ) : (
+              <code>{name}</code>
+            )}
+            {remove}
+          </div>
+          {collection ? (
             <>
-              <h4>{name}</h4>
-              {renderParams(param)}
-              <Button
-                onClick={() => {
-                  setParamDraft({ target: path, name: "" });
-                }}
-              >
-                <Icon name="su-plus" size={12} /> Add option
-              </Button>
+              <div className="parameter-items">{renderParams(param)}</div>
+              {parameterDraft(path, optionCollection)}
+              {paramDraft?.target !== path && (
+                <button
+                  type="button"
+                  className="parameter-add"
+                  onClick={() =>
+                    setParamDraft({
+                      target: path,
+                      name: "",
+                      value: "",
+                      option: optionCollection,
+                    })
+                  }
+                >
+                  <Icon name="su-plus" size={12} />{" "}
+                  {optionCollection ? "Add option" : "Add item"}
+                </button>
+              )}
             </>
           ) : (
             <>
-              <Label>
-                {name}
-                <Input
-                  value={
-                    param.hasAttribute("value")
-                      ? param.getAttribute("value")
-                      : Array.from(param.childNodes)
-                          .filter((node) => node.nodeType === 3)
-                          .map((node) => node.nodeValue)
-                          .join("")
-                          .trim()
-                  }
-                  onChange={(event) =>
-                    mutate((doc) =>
-                      byPath(doc, path).setAttribute(
-                        "value",
-                        event.target.value,
-                      ),
-                    )
-                  }
-                />
-              </Label>
-              {child(param, "meta") && (
+              {options ? (
                 <Label>
-                  Option title
+                  Option value
+                  <Input
+                    value={name}
+                    onChange={(event) =>
+                      mutate((doc) =>
+                        byPath(doc, path).setAttribute(
+                          "name",
+                          event.target.value,
+                        ),
+                      )
+                    }
+                  />
+                </Label>
+              ) : (
+                <Label>
+                  Value
+                  <Input
+                    aria-label={name}
+                    value={value}
+                    onChange={(event) =>
+                      mutate((doc) =>
+                        byPath(doc, path).setAttribute(
+                          "value",
+                          event.target.value,
+                        ),
+                      )
+                    }
+                  />
+                </Label>
+              )}
+              {(options || child(param, "meta")) && (
+                <Label>
+                  Option title{" "}
+                  <span className="input-locale">
+                    {project.locale.toUpperCase()}
+                  </span>
                   <Input
                     value={localized(param, "title", project.locale) || ""}
                     onChange={(event) =>
@@ -933,17 +1067,6 @@ export default function App() {
               )}
             </>
           )}
-          <Button
-            aria-label={"Remove parameter " + name}
-            onClick={() =>
-              mutate((doc) => {
-                const target = byPath(doc, path);
-                target.parentNode.removeChild(target);
-              })
-            }
-          >
-            <Icon name="trash" size={12} />
-          </Button>
         </div>
       );
     });
@@ -1539,6 +1662,18 @@ export default function App() {
                           }
                         />
                       </Label>
+                      <Label>
+                        Disabled condition
+                        <Input
+                          placeholder="e.g. theme == 'dark'"
+                          value={
+                            selectedNode.getAttribute("disabledCondition") || ""
+                          }
+                          onChange={(e) =>
+                            changeAttr("disabledCondition", e.target.value)
+                          }
+                        />
+                      </Label>
                       {["block", "image_map"].includes(selectedType) && (
                         <>
                           <Label>
@@ -1595,49 +1730,17 @@ export default function App() {
                   <Divider />
                   <h3>Parameters</h3>
                   {renderParams(child(selectedNode, "params"))}
-                  <Button
-                    className="plain-action"
-                    onClick={() => {
-                      setParamDraft({ target: null, name: "" });
-                    }}
-                  >
-                    <Icon name="su-plus" size={12} /> Add parameter
-                  </Button>
-                  {paramDraft && (
-                    <form
-                      className="inline-param-editor"
-                      onSubmit={saveParameter}
+                  {parameterDraft()}
+                  {paramDraft?.target !== null && (
+                    <button
+                      type="button"
+                      className="parameter-add"
+                      onClick={() =>
+                        setParamDraft({ target: null, name: "", value: "" })
+                      }
                     >
-                      <Label>
-                        Parameter name
-                        <Input
-                          autoFocus
-                          placeholder="e.g. default_value"
-                          value={paramDraft.name}
-                          onChange={(event) =>
-                            setParamDraft((d) => ({
-                              ...d,
-                              name: event.target.value,
-                              error: "",
-                            }))
-                          }
-                        />
-                      </Label>
-                      {paramDraft.error && (
-                        <p role="alert">{paramDraft.error}</p>
-                      )}
-                      <div>
-                        <Button
-                          type="button"
-                          onClick={() => setParamDraft(null)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button type="submit" className="primary">
-                          Add parameter
-                        </Button>
-                      </div>
-                    </form>
+                      <Icon name="su-plus" size={12} /> Add parameter
+                    </button>
                   )}
                   <Divider />
                   <div className="field-actions">

@@ -60,7 +60,12 @@ module.exports = (env = {}, argv = {}) => {
     __dirname,
     "src/memory-logger.js",
   );
-  config.plugins.push(new HtmlWebpackPlugin({ template: "src/index.html" }));
+  config.plugins.push(
+    new HtmlWebpackPlugin({
+      template: "src/index.html",
+      favicon: "src/favicon.ico",
+    }),
+  );
   config.devServer = {
     port: 5173,
     host: "127.0.0.1",

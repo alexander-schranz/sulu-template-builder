@@ -616,3 +616,66 @@ test("clicking block types edits localized metadata and converts them into globa
     .click();
   await expect(page.locator(".block-type-tab")).toContainText("hero");
 });
+
+test("disabled conditions update XML and react to native preview data", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTitle("Add Checkbox", { exact: true }).click();
+  await page.getByTitle("Add Number", { exact: true }).click();
+  await page
+    .getByLabel("Disabled condition", { exact: true })
+    .fill("checkbox == true");
+  const number = page.locator(".sulu-preview").getByRole("spinbutton");
+  await expect(number).toBeEnabled();
+  await page.locator(".sulu-preview").getByRole("checkbox").press("Space");
+  await expect(number).toBeDisabled();
+  await page.locator(".sulu-preview").getByRole("checkbox").press("Space");
+  await expect(number).toBeEnabled();
+  expect(decode(new URL(page.url()).hash).files["pages/default.xml"]).toContain(
+    'disabledCondition="checkbox == true"',
+  );
+  await page.reload();
+  await page.locator(".native-tree-row").filter({ hasText: "Number" }).click();
+  await expect(
+    page.getByLabel("Disabled condition", { exact: true }),
+  ).toHaveValue("checkbox == true");
+  await page.getByLabel("Disabled condition", { exact: true }).fill("");
+  await expect(number).toBeEnabled();
+});
+
+test("select options are added in place with a value and localized title", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTitle("Add Single select", { exact: true }).click();
+  await expect(page.locator(".option-editor-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "Add option", exact: true }).click();
+  const draft = page.locator(".parameter-collection .inline-param-editor");
+  await expect(draft).toBeVisible();
+  await draft.getByLabel("Option value", { exact: true }).fill("featured");
+  await draft.getByLabel(/^Option title/).fill("Featured story");
+  await draft.getByRole("button", { name: "Add option", exact: true }).click();
+  await expect(page.locator(".option-editor-row")).toHaveCount(3);
+  await expect(draft).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Add parameter", exact: true })
+    .click();
+  const parameter = page.locator(".inline-param-editor");
+  await parameter
+    .getByLabel("Parameter name", { exact: true })
+    .fill("default_value");
+  await parameter.getByLabel("Value", { exact: true }).fill("featured");
+  await parameter
+    .getByRole("button", { name: "Add parameter", exact: true })
+    .click();
+  await expect(
+    page
+      .locator(".sulu-preview")
+      .getByRole("button", { name: /Featured story/ }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove parameter featured", exact: true })
+    .click();
+  await expect(page.locator(".option-editor-row")).toHaveCount(2);
+});

@@ -272,46 +272,135 @@
   width: 100%;
   padding: 5px 8px !important;
 }
+.parameter-row {
+  margin: 0;
+  padding: 0 0 16px;
+  border-bottom: 1px solid #edf0f3;
+}
+.parameter-row + .parameter-row {
+  padding-top: 12px;
+}
+.parameter-heading,
+.parameter-draft-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 8px;
+  color: #112a46;
+  font-size: 11px;
+}
+.parameter-heading code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.parameter-heading strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.parameter-heading strong small {
+  font-size: 10px;
+  font-weight: 400;
+  color: #8195a3;
+}
+.parameter-remove {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #8195a3;
+  cursor: pointer;
+}
+.parameter-remove:hover,
+.parameter-remove:focus-visible {
+  background: #edf1f5;
+  color: #112a46;
+}
+.parameter-row > label {
+  display: block;
+  margin: 0 0 12px;
+}
+.parameter-row > label:last-child {
+  margin-bottom: 0;
+}
+.parameter-row label > div,
+.inline-param-editor label > div {
+  margin-top: 5px;
+}
+.parameter-collection {
+  border-bottom: 0;
+  padding-bottom: 16px;
+}
+.parameter-collection > .parameter-heading {
+  margin-bottom: 0;
+}
+.option-editor-row {
+  padding: 8px 0 16px;
+}
+.option-editor-row .parameter-heading {
+  margin-bottom: 4px;
+  color: #8195a3;
+  font-size: 10px;
+}
+.parameter-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 4px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: #112a46;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.parameter-add:hover {
+  text-decoration: underline;
+}
+.parameter-add:focus-visible,
+.parameter-remove:focus-visible {
+  outline: 2px solid #112a46;
+  outline-offset: 2px;
+}
 .inline-param-editor {
-  margin-top: 12px;
-  padding: 12px;
-  background: #f5f8fa;
-  border-radius: 4px;
+  margin: 12px 0;
+  padding: 10px 12px 12px;
+  background: #f5f7f9;
+  border-left: 2px solid #112a46;
+}
+.parameter-draft-heading {
+  margin-bottom: 10px;
 }
 .inline-param-editor label {
+  display: block;
+  margin-bottom: 12px;
   white-space: normal;
   font-size: 11px;
   color: #6b8190;
 }
-.inline-param-editor label > div {
-  margin-top: 8px;
-}
-.inline-param-editor > div {
+.inline-param-editor footer {
   display: flex;
   justify-content: flex-end;
-  gap: 14px;
+  gap: 8px;
 }
-.inline-param-editor button {
+.inline-param-editor footer button {
   min-width: 0;
-  padding: 0 12px;
+  padding: 0 10px;
+  font-size: 11px;
 }
 .inline-param-editor p {
-  font-size: 10px;
+  font-size: 11px;
   color: #bf6761;
-}
-.parameter-row {
-  padding-bottom: 12px;
-  border-bottom: 1px solid #eff2f5;
-}
-.parameter-row h4 {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: #8398a6;
-}
-.parameter-row > button {
-  font-size: 10px;
-  color: #a6b0b7;
 }
 .inspector .field-actions {
   font-size: 10px;
@@ -433,6 +522,8 @@
 .app-brand > span:first-child > span {
   display: block;
   line-height: 60px;
+  /* Align the icon font's SULU lettering with the Open Sans title baseline. */
+  transform: translateY(1px);
 }
 /* Keep scroll tracks on pane edges; only the scrolling content has gutters. */
 .library,
