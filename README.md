@@ -24,6 +24,8 @@ To check the production build, run `STUDIO_URL=http://127.0.0.1:4173 npm run tes
 
 Deploy `dist/` to any static web host, including a subdirectory. No server routes, PHP, external fonts, or runtime asset services are needed. Serve over HTTP(S) for consistent browser APIs.
 
+New projects start with `pages/default.xml`, containing only the required `title` and `url` properties. New page files use the same minimal fields. Shared and explicitly saved projects retain their contents.
+
 ## Workspace
 
 Four independently resizable panes keep editing and preview visible together:
@@ -100,3 +102,9 @@ The unmodified Sulu archive includes PHP source alongside JavaScript. Composer d
 To upgrade, update the repository package’s version/distribution/source reference and root requirement together, refresh Composer, reinstall the local npm bundles, and run the checks.
 
 Sulu is MIT licensed; CKEditor has its own GPL/commercial terms. This build uses its GPL configuration as Sulu does. Retain upstream license notices in redistributed builds.
+
+## Continuous integration and GitHub Pages
+
+`.github/workflows/ci.yml` installs the single Composer package, installs npm dependencies from the lock file, runs the XML tests, builds `dist/`, and runs the browser tests against that production build. PHP is used only for Composer. Pull requests run the same checks and publish a downloadable `static-application` artifact. Browser reports are retained for seven days.
+
+Successful pushes to `main` (or manual runs on `main`) deploy the tested build through the `github-pages` environment when the repository Actions variable `PAGES_ENABLED` is `true`. This gate keeps builds passing when Pages is unavailable for a private repository’s account plan. In repository Settings → Pages, the publishing source must be **GitHub Actions**. The repository visibility is unchanged.

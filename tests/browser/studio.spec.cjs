@@ -1,5 +1,10 @@
 const { test, expect } = require("@playwright/test");
 async function open(page) {
+  await page.addInitScript(
+    (project) =>
+      localStorage.setItem("sulu-studio:v2", JSON.stringify(project)),
+    require("./fixtures/project.cjs"),
+  );
   await page.goto("/");
   await expect(page.locator(".sulu-preview")).toBeVisible();
 }
@@ -173,7 +178,7 @@ test("visual block types accept nested fields and the file drawer manages XML fi
   await page.getByLabel(/^File path/).fill("pages/new.xml");
   await page.getByRole("button", { name: "Create file", exact: true }).click();
   await expect(page.getByLabel("XML source")).toHaveValue(
-    /<view>templates\/page<\/view>/,
+    /<view>templates\/new<\/view>/,
   );
   await page.getByRole("button", { name: "Rename file", exact: true }).click();
   await page.getByLabel(/^File path/).fill("pages/renamed.xml");
@@ -399,10 +404,10 @@ test("referenced blocks have a clear back control and retain parent context", as
   ).toBeVisible();
   await page.getByTitle("Add Number", { exact: true }).click();
   await page
-    .getByRole("button", { name: "Back to landing.xml", exact: true })
+    .getByRole("button", { name: "Back to default.xml", exact: true })
     .click();
   await expect(page.locator(".structure-current-file")).toHaveText(
-    "pages/landing.xml",
+    "pages/default.xml",
   );
   await expect(page.locator(".structure-tree")).toContainText("Introduction");
   await expect(page.locator(".native-tree-row.is-active")).toContainText(
@@ -438,12 +443,42 @@ test("XML selector controls all editing panels", async ({ page }) => {
     .getByRole("button")
     .click();
   await page
-    .getByRole("button", { name: "pages/landing.xml", exact: true })
+    .getByRole("button", { name: "pages/default.xml", exact: true })
     .click();
   await expect(page.locator(".structure-current-file")).toHaveText(
-    "pages/landing.xml",
+    "pages/default.xml",
   );
   await expect(
     page.locator(".sulu-preview").getByRole("textbox", { name: /Page title/ }),
+  ).toBeVisible();
+});
+test("fresh projects start with default and only title and URL", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".structure-current-file")).toHaveText(
+    "pages/default.xml",
+  );
+  await expect(page.locator(".native-tree-row")).toHaveCount(2);
+  await expect(
+    page.locator(".sulu-preview").getByRole("textbox", { name: /Title/ }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".sulu-preview").getByRole("textbox", { name: /URL/ }),
+  ).toBeVisible();
+  await drawer(page);
+  await expect(page.locator(".drawer-files .file-link")).toHaveCount(1);
+  await expect(page.getByLabel("XML source")).toHaveValue(
+    /<key>default<\/key>/,
+  );
+  await expect(page.getByLabel("XML source")).not.toHaveValue(
+    /<block|<section|<xi:include/,
+  );
+  await page.getByRole("button", { name: "Add XML file", exact: true }).click();
+  await page.getByLabel(/^File path/).fill("pages/another.xml");
+  await page.getByRole("button", { name: "Create file", exact: true }).click();
+  await expect(page.locator(".native-tree-row")).toHaveCount(2);
+  await expect(
+    page.locator(".sulu-preview").getByRole("textbox", { name: /Title/ }),
   ).toBeVisible();
 });

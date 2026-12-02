@@ -29,14 +29,19 @@ import {
   XI,
 } from "./project.cjs";
 import { encode, decode, validate } from "./sharing.cjs";
-import { exampleFiles, initialData, fieldTypes } from "./examples";
+import {
+  starterFiles,
+  initialData,
+  fieldTypes,
+  pageTemplate,
+} from "./examples";
 import { SuluPreview, PreviewBoundary, supportedTypes } from "./sulu";
 
-const STORAGE = "sulu-studio:v1";
+const STORAGE = "sulu-studio:v2";
 const defaultProject = () => ({
   version: 1,
-  files: { ...exampleFiles },
-  active: "pages/landing.xml",
+  files: { ...starterFiles },
+  active: "pages/default.xml",
   locale: "en",
 });
 function load() {
@@ -725,14 +730,13 @@ export default function App() {
       if (Object.hasOwn(project.files, name))
         throw new Error("A file with this name already exists.");
       const content = name.startsWith("pages/")
-        ? `<?xml version="1.0"?><template xmlns="${NS}" xmlns:xi="${XI}"><key>${name
-            .split("/")
-            .pop()
-            .replace(".xml", "")
-            .replace(
-              /[<>&\"']/g,
-              "",
-            )}</key><view>templates/page</view><controller>Sulu\\Bundle\\WebsiteBundle\\Controller\\DefaultController::indexAction</controller><cacheLifetime>2400</cacheLifetime><meta><title lang="en">New page</title></meta><properties/></template>`
+        ? pageTemplate(
+            name
+              .split("/")
+              .pop()
+              .replace(/\.xml$/, ""),
+            "New page",
+          )
         : name.startsWith("blocks/")
           ? `<?xml version="1.0"?><template xmlns="${NS}"><key>${name
               .split("/")
