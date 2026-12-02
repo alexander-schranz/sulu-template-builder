@@ -241,7 +241,7 @@ const icons = {
   upload: "su-upload",
   mobile: "su-mobile",
   desktop: "su-desktop",
-  help: "su-question-circle",
+  help: "su-information",
 };
 export function Icon({ name, size = 18 }) {
   return (
@@ -304,10 +304,7 @@ export function ToolbarAction(props) {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-  if (
-    narrow &&
-    ["Undo", "Redo", "Guide", "Export project"].includes(props.label)
-  )
+  if (narrow && ["Undo", "Redo", "Export project"].includes(props.label))
     return null;
   return (
     <Toolbar.Button

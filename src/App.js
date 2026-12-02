@@ -17,6 +17,7 @@ import View from "sulu-admin-bundle/components/View";
 import formViewStyles from "sulu-admin-bundle/views/Form/form.scss";
 import Divider from "sulu-admin-bundle/components/Divider";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Walkthrough, { shouldShowWalkthrough } from "./Walkthrough";
 import {
   compile,
   extractBlockType,
@@ -159,6 +160,7 @@ function XmlEditor({ value, onChange }) {
 }
 export default function App() {
   const [boot] = useState(load);
+  const [tourOpen, setTourOpen] = useState(shouldShowWalkthrough);
   const [project, setProject] = useState(boot.project);
   const [history, setHistory] = useState([]);
   const [future, setFuture] = useState([]);
@@ -1339,7 +1341,7 @@ export default function App() {
             onClick={() => setDrawerOpen(!drawerOpen)}
           />
           <ToolbarAction
-            icon="su-question-circle"
+            icon="su-information"
             label="Guide"
             onClick={() => setDialog("help")}
           />
@@ -2113,6 +2115,21 @@ export default function App() {
         visible={!!notice}
         onCloseClick={() => setNotice("")}
       />
+      {tourOpen && (
+        <Walkthrough
+          onClose={() => setTourOpen(false)}
+          onStep={(step) => {
+            if (step === 1 && raw) {
+              const first = elements(
+                child(raw.documentElement, "properties"),
+              ).find((n) =>
+                ["property", "block", "section"].includes(n.localName),
+              );
+              if (first) setSelected(nodePath(first));
+            }
+          }}
+        />
+      )}
       {dialog && (
         <Modal
           title={
@@ -2308,8 +2325,14 @@ export default function App() {
                   >
                     Import a project
                   </Button>
-                  <Button className="primary" onClick={() => setDialog(null)}>
-                    Start building
+                  <Button
+                    className="primary"
+                    onClick={() => {
+                      setDialog(null);
+                      setTourOpen(true);
+                    }}
+                  >
+                    Start walkthrough
                   </Button>
                 </footer>
               </>

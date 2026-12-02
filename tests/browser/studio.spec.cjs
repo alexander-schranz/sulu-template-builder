@@ -1,5 +1,13 @@
 const { test, expect } = require("@playwright/test");
 const { encode, decode } = require("../../src/sharing.cjs");
+test.beforeEach(async ({ page }, testInfo) => {
+  if (!testInfo.title.includes("walkthrough introduces"))
+    await page.addLocatorHandler(
+      page.getByRole("button", { name: "Skip tour", exact: true }),
+      async (button) => button.click(),
+    );
+});
+
 async function open(page) {
   await page.goto("/" + encode(require("./fixtures/project.cjs")));
   await expect(page.locator(".sulu-preview")).toBeVisible();
@@ -248,6 +256,7 @@ test("fragments restore every XML file in a fresh browser context", async ({
   const fresh = await context.newPage();
   await fresh.goto(link);
   await expect(fresh.locator(".sulu-preview")).toBeVisible();
+  await fresh.getByRole("button", { name: "Skip tour", exact: true }).click();
   await drawer(fresh);
   await expect(fresh.getByLabel("XML source")).toHaveValue(xml);
   await expect(
@@ -515,7 +524,22 @@ test("URL fragment automatically persists edits, undo, redo and reload without b
 }) => {
   await page.addInitScript(() => {
     window.__storageAccess = [];
-    for (const name of ["localStorage", "sessionStorage", "indexedDB"])
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem(key) {
+          if (key === "sulu-template-builder:walkthrough:v1") return "1";
+          window.__storageAccess.push("localStorage read: " + key);
+          throw new Error("Project storage is disabled");
+        },
+        setItem(key) {
+          if (key === "sulu-template-builder:walkthrough:v1") return;
+          window.__storageAccess.push("localStorage write: " + key);
+          throw new Error("Project storage is disabled");
+        },
+      },
+    });
+    for (const name of ["sessionStorage", "indexedDB"])
       Object.defineProperty(window, name, {
         configurable: true,
         get() {
@@ -685,4 +709,61 @@ test("select options are added in place with a value and localized title", async
     .getByRole("button", { name: "Remove parameter featured", exact: true })
     .click();
   await expect(page.locator(".option-editor-row")).toHaveCount(2);
+});
+
+test("walkthrough introduces the workspace once and can be replayed without changing the URL", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const tour = page.getByRole("dialog", {
+    name: "Drag a field into your template",
+  });
+  await expect(tour).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Make each field your own" }),
+  ).toBeVisible();
+  await expect(page.getByLabel(/^Label EN/)).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Try the real Sulu form" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Work visually or edit the XML" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your project travels in the URL" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Start building", exact: true })
+    .click();
+  await expect(page.locator(".walkthrough")).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe("");
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("sulu-template-builder:walkthrough:v1"),
+    ),
+  ).toBe("1");
+  await page.reload();
+  await expect(page.locator(".sulu-preview")).toBeVisible();
+  await expect(page.locator(".walkthrough")).toHaveCount(0);
+  await page.getByRole("button", { name: "Guide", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Start walkthrough", exact: true })
+    .click();
+  await expect(tour).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () => {
+      const box = await tour.boundingBox();
+      return (
+        box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844
+      );
+    })
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".walkthrough")).toHaveCount(0);
 });
