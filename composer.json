@@ -1,0 +1,35 @@
+{
+  "name": "sulu-community/template-builder",
+  "description": "Browser-only Sulu template builder; Composer downloads frontend sources only",
+  "type": "project",
+  "license": "MIT",
+  "repositories": [
+    {
+      "type": "package",
+      "package": {
+        "name": "sulu/sulu",
+        "version": "3.0.11",
+        "type": "library",
+        "dist": {
+          "url": "https://api.github.com/repos/sulu/sulu/zipball/5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276",
+          "type": "zip",
+          "shasum": "",
+          "reference": "5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276"
+        },
+        "source": {
+          "url": "https://github.com/sulu/sulu.git",
+          "type": "git",
+          "reference": "5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276"
+        },
+        "license": "MIT"
+      }
+    }
+  ],
+  "require": {
+    "sulu/sulu": "^3.0.11"
+  },
+  "config": {
+    "allow-plugins": false,
+    "sort-packages": true
+  }
+}

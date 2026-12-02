@@ -1,0 +1,38 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "e9a9d4dacb2d9a9a64d8cd5dbfb22bdf",
+    "packages": [
+        {
+            "name": "sulu/sulu",
+            "version": "3.0.11",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/sulu/sulu.git",
+                "reference": "5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/sulu/sulu/zipball/5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276",
+                "reference": "5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276",
+                "shasum": ""
+            },
+            "type": "library",
+            "license": [
+                "MIT"
+            ]
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
+}

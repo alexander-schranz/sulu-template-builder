@@ -1,0 +1,587 @@
+/* Layout only. Sulu supplies every visual skin, surface, font and form style. */
+.studio {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+.studio > nav {
+  flex-shrink: 0;
+}
+.workbench {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.library,
+.inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 15px;
+  overflow: hidden;
+}
+.library-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.aside-heading,
+.structure-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+.aside-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.structure-heading h3 {
+  margin: 0;
+}
+.library-intro {
+  margin: 15px 0;
+}
+.search {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.search > div {
+  flex: 1;
+  min-width: 0;
+}
+.search kbd {
+  display: none;
+}
+.field-category h3 {
+  margin: 25px 0 15px;
+}
+.library-field {
+  width: 100%;
+  height: auto;
+  min-height: 45px;
+  margin-bottom: 10px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.library-field > span {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  width: 100%;
+}
+.library-field > span > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.8;
+}
+.library-field small {
+  display: block;
+}
+.library-plus {
+  margin-left: auto;
+}
+.library-footer {
+  padding-top: 15px;
+}
+.tiny-grid {
+  display: none;
+}
+.pane-splitter {
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  overflow: hidden;
+}
+.pane-splitter > div {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100vh;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.structure-tree {
+  min-height: 160px;
+  max-height: 45%;
+  flex: 1;
+  overflow: auto;
+}
+.field-card {
+  margin-bottom: 8px;
+  min-width: 0;
+}
+.field-select {
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: 0 5px;
+}
+.field-select > span {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+}
+.field-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.field-card-title > span,
+.structure-type {
+  display: none;
+}
+.drag-handle {
+  cursor: grab;
+}
+.nested-fields {
+  padding: 8px 0 0 10px;
+  min-height: 30px;
+}
+.nested-add {
+  width: 100%;
+  white-space: normal;
+  min-width: 0;
+}
+.block-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 8px 10px;
+}
+.block-type-tab {
+  min-width: 0;
+  height: auto;
+}
+.block-type-tab small {
+  margin-left: 5px;
+}
+.type-properties {
+  margin: 10px 0 0 10px;
+}
+.type-properties-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.include-hint {
+  display: none;
+}
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-top: 10px;
+}
+.inspector-selection {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.inspector-selection small {
+  display: block;
+  margin-top: 5px;
+}
+.inspector-content > label,
+.parameter-row > label,
+.modal label {
+  margin-bottom: 20px;
+  white-space: normal;
+}
+.inspector-content label > div,
+.inspector-content label > textarea,
+.inspector-content label > .native-select,
+.modal label > div {
+  margin-top: 8px;
+}
+.inspector-content label > small {
+  display: block;
+  margin-top: 8px;
+}
+.input-locale {
+  float: right;
+}
+.native-select {
+  display: block;
+  min-width: 0;
+}
+.column-preview {
+  display: none;
+}
+.checkbox-setting {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.checkbox-setting small {
+  display: block;
+  margin-top: 8px;
+}
+.paired {
+  display: flex;
+  gap: 10px;
+}
+.paired > label {
+  min-width: 0;
+  flex: 1;
+}
+.field-actions,
+.file-management {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin: 20px 0;
+}
+.inspector-bottom {
+  margin-top: 25px;
+}
+.parameter-row {
+  margin-bottom: 15px;
+}
+.parameter-row > button {
+  display: flex;
+  margin-left: auto;
+}
+.parameter-row h4 {
+  margin: 15px 0;
+}
+.live-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 15px 20px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.preview-toolbar small {
+  display: block;
+  margin-top: 5px;
+}
+.preview-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.preview-controls > .native-select:first-child {
+  max-width: 210px;
+}
+.preview-controls > .native-select:nth-child(2) {
+  width: 100px;
+}
+/* Native View owns the exact 40px/60px Sulu content padding. The Form view owns
+   its 420px/1140px min/max width. No custom backgrounds or form overrides. */
+.native-preview-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.data-toggle {
+  margin-top: 25px;
+}
+.form-data {
+  overflow: auto;
+  max-height: 300px;
+}
+.error-panel,
+.preview-error {
+  padding: 20px 0;
+  overflow-wrap: anywhere;
+}
+.error-panel p,
+.preview-error p {
+  white-space: pre-wrap;
+}
+.xml-drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 180px;
+  max-height: 60dvh;
+  flex-shrink: 0;
+}
+.drawer-heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 20px;
+}
+.drawer-heading > button {
+  margin-left: auto;
+}
+.drawer-body {
+  display: grid;
+  grid-template-columns: minmax(180px, 250px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.drawer-files {
+  padding: 15px;
+  min-height: 0;
+  overflow: auto;
+}
+.drawer-editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 20px 15px;
+}
+.file-list {
+  display: grid;
+  gap: 10px;
+  margin: 15px 0;
+}
+.file-list button {
+  width: 100%;
+  height: auto;
+  min-height: 45px;
+}
+.file-list button > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+}
+.file-list button > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.8;
+}
+.file-list small {
+  display: block;
+}
+.file-active {
+  display: none;
+}
+.import-folder {
+  margin: 10px 0;
+}
+.import-folder > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.source-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 10px 0;
+}
+.xml-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.xml-editor pre {
+  display: none;
+}
+.xml-editor textarea {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  resize: none;
+  font-family: monospace;
+  white-space: pre;
+}
+.statusbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 10px 15px;
+  flex-shrink: 0;
+}
+.statusbar > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.modal {
+  max-width: 100%;
+}
+.modal footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 25px;
+  margin-top: 30px;
+}
+.modal p,
+.guide-list {
+  line-height: 1.8;
+}
+.modal label input {
+  width: 100%;
+}
+.guide-list li {
+  margin: 15px 0;
+}
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin: 20px 0;
+}
+.media-item {
+  min-width: 0;
+}
+.media-item > span {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.media-item img {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+}
+.upload-button {
+  margin-top: 25px;
+}
+.upload-button input {
+  display: block;
+  margin-top: 15px;
+}
+@media (max-width: 1000px) {
+  .library,
+  .inspector {
+    padding: 10px;
+  }
+  .library-field small,
+  .library-intro {
+    display: none;
+  }
+  .library-field {
+    min-height: 32px;
+  }
+  .library-plus {
+    display: none;
+  }
+  .preview-controls {
+    flex-wrap: wrap;
+  }
+  .preview-controls > .native-select:first-child {
+    max-width: 150px;
+  }
+  .preview-toolbar {
+    padding: 10px;
+  }
+}
+@media (max-width: 650px) {
+  .workbench {
+    overflow: auto;
+  }
+  .library-field > span {
+    gap: 4px;
+  }
+  .library-field {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .library-symbol {
+    display: none;
+  }
+  .library-footer,
+  .aside-heading .count,
+  .structure-heading > button,
+  .large-symbol {
+    display: none;
+  }
+  .field-select > span {
+    gap: 4px;
+  }
+  .drag-handle {
+    display: none;
+  }
+  .preview-controls > .native-select {
+    width: 100%;
+  }
+  .preview-controls {
+    width: 100%;
+  }
+  .preview-controls > .native-select:first-child {
+    max-width: 100%;
+  }
+  .drawer-body {
+    grid-template-columns: 135px minmax(0, 1fr);
+  }
+  .drawer-files {
+    padding: 10px;
+  }
+  .drawer-heading > span {
+    display: none;
+  }
+  .drawer-editor {
+    padding: 0 10px 10px;
+  }
+  .statusbar > span:last-child {
+    display: none;
+  }
+  .statusbar > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .paired {
+    flex-direction: column;
+  }
+  .modal footer {
+    flex-wrap: wrap;
+  }
+  .media-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.drawer-splitter {
+  height: 6px;
+  flex-shrink: 0;
+  overflow: hidden;
+  cursor: row-resize;
+  touch-action: none;
+}
+.drawer-splitter > div {
+  margin: 0;
+}
+.structure-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 15px;
+  overflow: hidden;
+}
+.structure-pane .structure-tree {
+  flex: 1;
+  max-height: none;
+}
+@media (max-width: 1000px) {
+  .structure-pane {
+    padding: 10px;
+  }
+}

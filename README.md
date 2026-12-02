@@ -1,0 +1,102 @@
+# Sulu Template Builder
+
+A static, browser-only XML template builder using Sulu’s real React `Form` and `MemoryFormStore`. PHP and Composer download Sulu’s sources at installation; no PHP runtime, Symfony application, skeleton, database, or API server runs the builder.
+
+## Run
+
+```sh
+composer install --no-scripts --no-plugins
+npm ci --legacy-peer-deps
+npm run dev
+```
+
+Open http://127.0.0.1:5173. Node 22.15+ is recommended.
+
+```sh
+npm run build       # HTML, JavaScript, CSS, and bundled fonts in dist/
+npm run preview     # static production preview on http://127.0.0.1:4173
+npm test            # XML compilation, includes, blocks, sharing, dependency checks
+npx playwright install chromium
+npm run test:browser # against a running npm run dev
+```
+
+To check the production build, run `STUDIO_URL=http://127.0.0.1:4173 npm run test:browser`. Optionally set `PLAYWRIGHT_EXECUTABLE_PATH` to an installed Chrome executable instead of installing Playwright’s browser.
+
+Deploy `dist/` to any static web host, including a subdirectory. No server routes, PHP, external fonts, or runtime asset services are needed. Serve over HTTP(S) for consistent browser APIs.
+
+## Workspace
+
+Four independently resizable panes keep editing and preview visible together:
+
+1. **Component library:** search Sulu content types, click to add, or drag into the structure or form preview. Rows use a lightweight style consistent with Sulu’s colours and typography.
+2. **Structure:** select, reorder, and nest properties, sections, local block types and includes. The first two panes default to 25% of the workspace, capped at 280px. Splitters support dragging and the arrow keys.
+3. **Settings:** edit the selected field’s name, localized label, width, conditions, required state, block constraints, and parameters. Parameter creation is inline, including collection options. This pane starts at 240px and also resizes.
+4. **Form preview:** the real Sulu components on their native grey background. It uses Sulu’s `Application/global.scss`, Open Sans fonts, `View` padding, form-view dimensions, field components and CSS without a custom form skin. There is no mobile/desktop switcher.
+
+During dragging, an insertion placeholder shows the proposed location and the form renders the hypothetical schema. The original XML changes only on drop. Canceling a drag leaves the template unchanged. Sections and block types accept nested fields; dropping at a row’s edge inserts before or after it.
+
+**XML & Files** in the toolbar opens a resizable bottom drawer. The drawer contains the file explorer, import/create/rename/delete/download actions, and the active file’s XML editor. Selecting an XML file switches structure, settings and preview together. Opening a referenced global block adds a clear back control in the structure pane; returning restores the parent selection, scroll position and sample content. The file selector in the form header controls the same active XML file. Undo/redo applies to project edits.
+
+The library, structure and settings use project-specific CSS. The preview retains native Sulu styling. App dialogs use a lightweight, keyboard-accessible dialog instead of Sulu Overlay; native Sulu fields retain their own internal UI.
+
+## Files and sharing
+
+- Import individual XML files or an entire folder. Folder import removes the selected root folder and preserves paths below it. Use project-relative paths for includes.
+- Create page templates under `pages/`, global blocks under `blocks/`, and XML fragments under `includes/`.
+- Renaming a file does not rewrite existing includes automatically. File deletion can be undone.
+- Download the active file as XML, or export/import the full workspace as JSON.
+- Share compresses every XML file, the active file, locale and preview choice into `#sulu=…`. A recipient opens an independent copy. No XML is uploaded to an application backend.
+- Work is saved in this browser’s localStorage. Clearing browser storage removes that copy. Opening a share link replaces the current local workspace; export first if it contains work you need.
+- Sample form content and uploaded media are excluded from share links. Uploaded media lasts for the browser session. Large projects may exceed browser or messaging-service URL limits; use project export instead.
+
+Visual edits operate on the original XML DOM. Attributes, tags, params, locales and comments outside the edited property survive. Invalid XML remains editable and produces an error. **“XML parsed” indicates local XML parsing and metadata compilation, not PHP/XSD validation.**
+
+## Includes and global blocks
+
+Includes resolve relative to the containing file using the project’s virtual filesystem. Namespace-aware XPath 1.0 expressions inside XPointer and `xi:fallback` are supported. Missing files and circular references produce errors. External URLs, paths outside the project, DTDs and XML entities are not loaded.
+
+```xml
+<xi:include
+    xmlns:xi="http://www.w3.org/2001/XInclude"
+    href="../includes/seo.xml"
+    xpointer="xmlns(sulu=http://schemas.sulu.io/template/template) xpointer(/sulu:properties/*)"
+/>
+```
+
+A global block is a project XML file with a Sulu `<template>` root, `<key>text</key>`, metadata and properties, without a page `<view>`. A `<type name="text">` root is also accepted as an authoring convenience. Reference it using Sulu’s normal syntax:
+
+```xml
+<block name="content" default-type="text">
+    <types><type ref="text"/></types>
+</block>
+```
+
+## Frontend integration
+
+The Webpack setup follows [sulu/skeleton’s assets/admin/webpack.config.js](https://github.com/sulu/skeleton/blob/3.0/assets/admin/webpack.config.js): call the configuration exported by `vendor/sulu/sulu/webpack.config.js` with `project_root_path` and `node_modules_path`, then supply the project entry. Sulu’s Babel transforms, CSS modules, PostCSS, SVG handling and fonts are retained. The skeleton itself is not installed. npm links the same local Sulu bundles as the skeleton’s admin package.
+
+- `src/App.js`: workspace, placement previews, XML edits and project operations.
+- `src/project.cjs`: include resolution and browser-side Sulu metadata compilation.
+- `src/sulu.js`: native field registration, frontend defaults, and a narrowly scoped virtual backend for block IDs, content fixtures and media.
+- `src/local-router.js`: browser-local replacement for FOS’s JavaScript routing bridge. The native image-map redirect resolves to a local data URL.
+- `src/LocalMediaOverlay.js`: browser-local media library, retaining Sulu’s actual media fields and image-map editor.
+- `src/sharing.cjs`: validation and versioned compressed project fragments.
+- `src/studio.css`: workspace layout; `src/workbench.css`: editor chrome and lightweight dialogs. Neither redefines native form-field styling.
+
+Includes and global blocks resolve before creating MemoryFormStore. Only the reserved same-origin `/__studio/` endpoint namespace is intercepted for native components that need asynchronous data; unrelated fetches are untouched.
+
+The registry covers text, rich text, number, date/time, checkbox, color, email, phone, URL, select, resource locator, heading, QR code, icon, link, media, blocks, image maps, smart content, and page/snippet/contact/account/category/tag selectors. Resource selectors use native autocomplete controls with explicit local sample records. Smart content previews local records with sorting and limits; CMS data sources, category/tag filters and audience targeting are not enabled.
+
+This is not a full CMS simulator. Location services and custom project types need their native components and local metadata/data adapters. Unknown types remain intact in XML and are reported in preview. Permissions, production content queries, CMS uploads and server persistence are not simulated as if they were real.
+
+To extend it, import the native field and call `fieldRegistry.add(typeName, Component, fieldTypeOptions)` in `src/sulu.js`, supply XML defaults in the library, and register any needed local endpoints.
+
+## Composer installs only Sulu
+
+The upstream Sulu Composer package requires the full PHP CMS. Composer cannot install an ordinary package while skipping its dependencies. This project therefore declares a **frontend-only package repository definition** for `sulu/sulu`, pinned to the original **3.0.11** distribution and commit `5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276`, with no PHP requirements. `composer.lock` contains exactly `sulu/sulu`. No Symfony dependency, Composer plugin, Flex recipe or skeleton is installed.
+
+The unmodified Sulu archive includes PHP source alongside JavaScript. Composer downloads that archive, but none of its PHP code is used, executed or published. The configuration does not falsely declare Symfony dependencies installed via `replace`.
+
+To upgrade, update the repository package’s version/distribution/source reference and root requirement together, refresh Composer, reinstall the local npm bundles, and run the checks.
+
+Sulu is MIT licensed; CKEditor has its own GPL/commercial terms. This build uses its GPL configuration as Sulu does. Retain upstream license notices in redistributed builds.
