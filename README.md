@@ -43,12 +43,15 @@ The library, structure and settings use project-specific CSS. The preview retain
 
 ## Files and sharing
 
+Use **New project** in the toolbar for a fresh workspace containing only `pages/default.xml`, title and URL. It replaces the URL fragment with a fresh project and clears sample content. **Undo** restores the previous project during the current session.
+
 - Import individual XML files or an entire folder. Folder import removes the selected root folder and preserves paths below it. Use project-relative paths for includes.
+- Click a local block type in Structure to edit its localized title and info text in the settings column. **Convert to global type** extracts it into `blocks/<name>.xml` and replaces it with a reference; Undo restores the inline type. Click a global type to open and edit its file.
 - Create page templates under `pages/`, global blocks under `blocks/`, and XML fragments under `includes/`.
 - Renaming a file does not rewrite existing includes automatically. File deletion can be undone.
 - Download the active file as XML, or export/import the full workspace as JSON.
-- Share compresses every XML file, the active file, locale and preview choice into `#sulu=…`. A recipient opens an independent copy. No XML is uploaded to an application backend.
-- Work is saved in this browser’s localStorage. Clearing browser storage removes that copy. Opening a share link replaces the current local workspace; export first if it contains work you need.
+- Share compresses every XML file, the active file and locale into `#sulu=…`. A recipient opens an independent copy. No XML is uploaded to an application backend.
+- The URL fragment is the only persistent project storage and updates automatically after every edit, file change, undo and redo. Reloading or opening that URL restores the project. A URL without a fragment starts fresh. No localStorage, sessionStorage, cookies or database stores the project.
 - Sample form content and uploaded media are excluded from share links. Uploaded media lasts for the browser session. Large projects may exceed browser or messaging-service URL limits; use project export instead.
 
 Visual edits operate on the original XML DOM. Attributes, tags, params, locales and comments outside the edited property survive. Invalid XML remains editable and produces an error. **“XML parsed” indicates local XML parsing and metadata compilation, not PHP/XSD validation.**
@@ -83,6 +86,8 @@ The Webpack setup follows [sulu/skeleton’s assets/admin/webpack.config.js](htt
 - `src/local-router.js`: browser-local replacement for FOS’s JavaScript routing bridge. The native image-map redirect resolves to a local data URL.
 - `src/LocalMediaOverlay.js`: browser-local media library, retaining Sulu’s actual media fields and image-map editor.
 - `src/sharing.cjs`: validation and versioned compressed project fragments.
+- `src/memory-logger.js`: console logger without persistent log levels or cookies.
+- `src/memory-clipboard.js`: in-memory block clipboard replacing Sulu’s storage-backed clipboard, so native block controls do not access localStorage.
 - `src/studio.css`: workspace layout; `src/workbench.css`: editor chrome and lightweight dialogs. Neither redefines native form-field styling.
 
 Includes and global blocks resolve before creating MemoryFormStore. Only the reserved same-origin `/__studio/` endpoint namespace is intercepted for native components that need asynchronous data; unrelated fetches are untouched.

@@ -19,6 +19,7 @@ import Divider from "sulu-admin-bundle/components/Divider";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   compile,
+  extractBlockType,
   parse,
   serialize,
   elements,
@@ -37,7 +38,6 @@ import {
 } from "./examples";
 import { SuluPreview, PreviewBoundary, supportedTypes } from "./sulu";
 
-const STORAGE = "sulu-studio:v2";
 const defaultProject = () => ({
   version: 1,
   files: { ...starterFiles },
@@ -47,8 +47,6 @@ const defaultProject = () => ({
 function load() {
   try {
     if (location.hash) return { project: decode(location.hash) };
-    const saved = localStorage.getItem(STORAGE);
-    if (saved) return { project: validate(JSON.parse(saved)) };
   } catch (error) {
     return { project: defaultProject(), error: error.message };
   }
@@ -68,17 +66,17 @@ const byPath = (doc, path) =>
     : path
         .split(".")
         .reduce((n, i) => elements(n)[Number(i)], doc.documentElement);
-function labelNode(doc, node, value, locale) {
+function labelNode(doc, node, value, locale, field = "title") {
   let meta = child(node, "meta");
   if (!meta) {
     meta = doc.createElementNS(NS, "meta");
     node.insertBefore(meta, node.firstChild);
   }
-  let title = children(meta, "title").find(
+  let title = children(meta, field).find(
     (n) => n.getAttribute("lang") === locale,
   );
   if (!title) {
-    title = doc.createElementNS(NS, "title");
+    title = doc.createElementNS(NS, field);
     title.setAttribute("lang", locale);
     meta.appendChild(title);
   }
@@ -269,6 +267,29 @@ export default function App() {
       setNotice(error.message);
     }
   }
+  function newProject() {
+    commit(defaultProject());
+    setSelected(null);
+    setFileTrail([]);
+    fileData.current = {};
+    setData({ ...initialData });
+    setExpandedTypes({});
+    setParamDraft(null);
+    setQuery("");
+    setShowData(false);
+    setDrawerOpen(false);
+    setDialog(null);
+    setShareLink("");
+    endDrag();
+    setNotice("New project started. Undo restores your previous project.");
+    requestAnimationFrame(() =>
+      document
+        .querySelectorAll(".workbench > aside,.workbench > main")
+        .forEach((element) => {
+          element.scrollTop = 0;
+        }),
+    );
+  }
   function undo() {
     if (!history.length) return;
     setFuture((f) => [project, ...f]);
@@ -283,20 +304,28 @@ export default function App() {
     setFuture((f) => f.slice(1));
     setSelected(null);
   }
+  const initialFragmentError = useRef(Boolean(boot.error));
   useEffect(() => {
+    if (initialFragmentError.current) {
+      initialFragmentError.current = false;
+      return;
+    }
     try {
-      localStorage.setItem(STORAGE, JSON.stringify(project));
-    } catch {
-      setNotice(
-        "Browser storage is full. Export your project to keep your work.",
-      );
+      const fragment = encode(project);
+      if (location.hash !== fragment)
+        window.history.replaceState(
+          null,
+          "",
+          location.pathname + location.search + fragment,
+        );
+    } catch (error) {
+      setNotice("Could not update the URL: " + error.message);
     }
   }, [project]);
   useEffect(() => {
     const listener = () => {
-      if (!location.hash) return;
       try {
-        const next = decode(location.hash);
+        const next = location.hash ? decode(location.hash) : defaultProject();
         setProject(next);
         setFileTrail([]);
         fileData.current = {};
@@ -631,9 +660,7 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function share() {
-    const link =
-      location.href.split("#")[0] +
-      encode({ ...project, preview: previewFile });
+    const link = location.href.split("#")[0] + encode(project);
     historyReplace(link);
     setShareLink(link);
     setDialog("share");
@@ -684,6 +711,28 @@ export default function App() {
     e.preventDefault();
     try {
       const name = newName.trim();
+      if (dialog === "extract") {
+        const files = extractBlockType(
+          project.files,
+          project.active,
+          selected,
+          name,
+        );
+        const doc = parse(source);
+        const parentPath = nodePath(
+          byPath(doc, selected).parentNode.parentNode,
+        );
+        commit(validate({ ...project, files }));
+        setSelected(parentPath);
+        setExpandedTypes({});
+        setDialog(null);
+        setNotice(
+          "Global type created in blocks/" +
+            name +
+            ".xml. Click its type to edit it.",
+        );
+        return;
+      }
       if (dialog === "type") {
         if (!/^[a-zA-Z][\w-]*$/.test(name))
           throw new Error("Use a name such as text, gallery, or hero.");
@@ -705,6 +754,7 @@ export default function App() {
           labelNode(doc, type, name, project.locale);
           type.appendChild(doc.createElementNS(NS, "properties"));
           types.appendChild(type);
+          setSelected(nodePath(type));
           setExpandedTypes((p) => ({ ...p, [nodePath(type)]: true }));
         });
         setDialog(null);
@@ -836,7 +886,7 @@ export default function App() {
                   setParamDraft({ target: path, name: "" });
                 }}
               >
-                + Add option
+                <Icon name="su-plus" size={12} /> Add option
               </Button>
             </>
           ) : (
@@ -898,6 +948,31 @@ export default function App() {
       );
     });
   }
+  function metadataFields(node, path, title = "Type title") {
+    return [
+      ["title", title],
+      ["info_text", "Info text"],
+    ].map(([field, label]) => (
+      <Label key={field}>
+        {label}{" "}
+        <span className="input-locale">{project.locale.toUpperCase()}</span>
+        {React.createElement(field === "info_text" ? TextArea : Input, {
+          value: node ? localized(node, field, project.locale) || "" : "",
+          rows: field === "info_text" ? 3 : undefined,
+          onChange: (event) =>
+            mutate((doc) =>
+              labelNode(
+                doc,
+                path === null ? doc.documentElement : byPath(doc, path),
+                event.target.value,
+                project.locale,
+                field,
+              ),
+            ),
+        })}
+      </Label>
+    ));
+  }
   function tree(container, depth = 0) {
     return elements(container)
       .filter((n) =>
@@ -958,7 +1033,7 @@ export default function App() {
                   className="nested-add"
                   onClick={() => addField("text_line", path)}
                 >
-                  + Add a field to this section
+                  <Icon name="su-plus" size={12} /> Add a field to this section
                 </Button>
               </div>
             ) : isInclude ? (
@@ -970,7 +1045,10 @@ export default function App() {
                 <div className="block-types">
                   {children(child(node, "types"), "type").map((t) => (
                     <Button
-                      className="block-type-tab"
+                      className={
+                        "block-type-tab" +
+                        (selected === nodePath(t) ? " is-selected" : "")
+                      }
                       key={t.getAttribute("name") || t.getAttribute("ref")}
                       onClick={() => {
                         if (t.hasAttribute("ref")) {
@@ -997,14 +1075,17 @@ export default function App() {
                             setNotice(
                               "Add the XML file for global block " + ref + ".",
                             );
-                        } else
+                        } else {
+                          setSelected(nodePath(t));
                           setExpandedTypes((p) => ({
                             ...p,
-                            [nodePath(t)]: !p[nodePath(t)],
+                            [nodePath(t)]: true,
                           }));
+                        }
                       }}
                     >
-                      ⊞ {t.getAttribute("ref") || t.getAttribute("name")}
+                      <Icon name="su-th-large" size={12} />{" "}
+                      {t.getAttribute("ref") || t.getAttribute("name")}
                       {t.hasAttribute("ref") && <small>global</small>}
                     </Button>
                   ))}
@@ -1016,7 +1097,7 @@ export default function App() {
                       setDialog("type");
                     }}
                   >
-                    + Add type
+                    <Icon name="su-plus" size={12} /> Add type
                   </Button>
                 </div>
                 {children(child(node, "types"), "type")
@@ -1042,7 +1123,7 @@ export default function App() {
                             })
                           }
                         >
-                          ×
+                          <Icon name="su-times" size={12} />
                         </Button>
                       </div>
                       <div
@@ -1063,7 +1144,8 @@ export default function App() {
                           className="nested-add"
                           onClick={() => addField("text_line", nodePath(t))}
                         >
-                          + Add a field to this type
+                          <Icon name="su-plus" size={12} /> Add a field to this
+                          type
                         </Button>
                       </div>
                     </div>
@@ -1103,21 +1185,26 @@ export default function App() {
         </Toolbar.Controls>
         <Toolbar.Controls>
           <ToolbarAction
-            icon="fa-undo"
+            icon="su-plus"
+            label="New project"
+            onClick={newProject}
+          />
+          <ToolbarAction
+            icon="su-arrow-left"
             label="Undo"
             showText={false}
             disabled={!history.length}
             onClick={undo}
           />
           <ToolbarAction
-            icon="fa-redo"
+            icon="su-arrow-right"
             label="Redo"
             showText={false}
             disabled={!future.length}
             onClick={redo}
           />
           <ToolbarAction
-            icon="fa-code"
+            icon="su-code"
             label="XML & Files"
             active={drawerOpen}
             onClick={() => setDrawerOpen(!drawerOpen)}
@@ -1202,7 +1289,7 @@ export default function App() {
                     !!types.length && (
                       <div className="field-category" key={category}>
                         <h3>{category}</h3>
-                        {types.map(([type, title, description, symbol]) => (
+                        {types.map(([type, title, description]) => (
                           <ListRow
                             key={type}
                             className="component-row"
@@ -1229,7 +1316,10 @@ export default function App() {
           </footer>
         </aside>
         {splitter(0, "Resize component library")}
-        <aside className={surfaces.light + " structure-pane"}>
+        <aside
+          ref={structureTreeRef}
+          className={surfaces.light + " structure-pane"}
+        >
           <div className="structure-heading">
             <div>
               <h3>Structure</h3>
@@ -1248,7 +1338,7 @@ export default function App() {
                 onClick={goBackToFile}
                 aria-label={"Back to " + backFile.split("/").pop()}
               >
-                <Icon name="fa-arrow-left" size={12} />
+                <Icon name="su-arrow-left" size={12} />
                 <span>Back to {backFile.split("/").pop()}</span>
               </button>
             )}
@@ -1257,7 +1347,6 @@ export default function App() {
             </span>
           </nav>
           <div
-            ref={structureTreeRef}
             className="structure-tree"
             onDragOver={(event) =>
               hoverAt(event, null, null, "End of template")
@@ -1270,15 +1359,35 @@ export default function App() {
               className="nested-add"
               onClick={() => addField("text_line")}
             >
-              + Add property
+              <Icon name="su-plus" size={12} /> Add property
             </Button>
           </div>
         </aside>
         {splitter(1, "Resize structure")}
         <aside className={surfaces.light + " inspector"}>
           <div className="settings-scroll">
-            <h3>{selectedNode ? "Property settings" : "Template settings"}</h3>
-            {selectedNode ? (
+            <h3>
+              {selectedNode?.localName === "type"
+                ? "Block type settings"
+                : selectedNode
+                  ? "Property settings"
+                  : "Template settings"}
+            </h3>
+            {selectedNode?.localName === "type" ? (
+              <div className="inspector-content">
+                <p>{selectedNode.getAttribute("name")}</p>
+                {metadataFields(selectedNode, selected)}
+                <Button
+                  onClick={() => {
+                    setNewName(selectedNode.getAttribute("name"));
+                    setDialogError("");
+                    setDialog("extract");
+                  }}
+                >
+                  <Icon name="su-exchange" size={14} /> Convert to global type
+                </Button>
+              </div>
+            ) : selectedNode ? (
               <>
                 <div className="inspector-selection">
                   <span className="large-symbol">
@@ -1492,7 +1601,7 @@ export default function App() {
                       setParamDraft({ target: null, name: "" });
                     }}
                   >
-                    + Add parameter
+                    <Icon name="su-plus" size={12} /> Add parameter
                   </Button>
                   {paramDraft && (
                     <form
@@ -1599,33 +1708,7 @@ export default function App() {
                     }
                   />
                 </Label>
-                <Label>
-                  Template title{" "}
-                  <span className="input-locale">
-                    {project.locale.toUpperCase()}
-                  </span>
-                  <Input
-                    value={
-                      raw
-                        ? localized(
-                            raw.documentElement,
-                            "title",
-                            project.locale,
-                          ) || ""
-                        : ""
-                    }
-                    onChange={(e) =>
-                      mutate((doc) =>
-                        labelNode(
-                          doc,
-                          doc.documentElement,
-                          e.target.value,
-                          project.locale,
-                        ),
-                      )
-                    }
-                  />
-                </Label>
+                {metadataFields(raw?.documentElement, null, "Template title")}
                 <Divider />
               </div>
             )}
@@ -1782,7 +1865,7 @@ export default function App() {
               aria-label="Close XML and files"
               onClick={() => setDrawerOpen(false)}
             >
-              ×
+              <Icon name="su-times" size={14} />
             </Button>
           </div>
           <div className="drawer-body">
@@ -1903,6 +1986,19 @@ export default function App() {
       </footer>
       <Snackbar
         message={notice}
+        actions={
+          notice === "New project started. Undo restores your previous project."
+            ? [
+                {
+                  label: "Undo",
+                  onClick: () => {
+                    undo();
+                    setNotice("");
+                  },
+                },
+              ]
+            : []
+        }
         type="info"
         skin="floating"
         visible={!!notice}
@@ -1915,15 +2011,17 @@ export default function App() {
               ? "Add parameter"
               : dialog === "file"
                 ? "Create XML file"
-                : dialog === "type"
-                  ? "Add block type"
-                  : dialog === "rename"
-                    ? "Rename XML file"
-                    : dialog === "delete"
-                      ? "Delete XML file"
-                      : dialog === "share"
-                        ? "Share template"
-                        : "Template builder guide"
+                : dialog === "extract"
+                  ? "Convert to global type"
+                  : dialog === "type"
+                    ? "Add block type"
+                    : dialog === "rename"
+                      ? "Rename XML file"
+                      : dialog === "delete"
+                        ? "Delete XML file"
+                        : dialog === "share"
+                          ? "Share template"
+                          : "Template builder guide"
           }
           onClose={() => setDialog(null)}
         >
@@ -1966,19 +2064,25 @@ export default function App() {
                   </Button>
                 </footer>
               </>
-            ) : ["file", "rename", "type", "param"].includes(dialog) ? (
+            ) : ["file", "rename", "type", "param", "extract"].includes(
+                dialog,
+              ) ? (
               <form onSubmit={createFile}>
                 <p>
-                  {dialog === "type"
-                    ? "Add a local type, then drop fields into its properties."
-                    : "Use folders to organize includes and global block types."}
+                  {dialog === "extract"
+                    ? "Create blocks/<name>.xml and replace this local type with a global reference. Existing metadata and fields are kept."
+                    : dialog === "type"
+                      ? "Add a local type, then drop fields into its properties."
+                      : "Use folders to organize includes and global block types."}
                 </p>
                 <Label>
                   {dialog === "param"
                     ? "Parameter name"
-                    : dialog === "type"
-                      ? "Type name"
-                      : "File path"}
+                    : dialog === "extract"
+                      ? "Global type name"
+                      : dialog === "type"
+                        ? "Type name"
+                        : "File path"}
                   <Input
                     autoFocus
                     value={newName}
@@ -1998,11 +2102,13 @@ export default function App() {
                   <Button className="primary">
                     {dialog === "param"
                       ? "Add parameter"
-                      : dialog === "type"
-                        ? "Add type"
-                        : dialog === "rename"
-                          ? "Rename file"
-                          : "Create file"}
+                      : dialog === "extract"
+                        ? "Convert type"
+                        : dialog === "type"
+                          ? "Add type"
+                          : dialog === "rename"
+                            ? "Rename file"
+                            : "Create file"}
                   </Button>
                 </footer>
               </form>
@@ -2073,9 +2179,10 @@ export default function App() {
                     editors. Media comes from a browser-local library.
                   </li>
                   <li>
-                    <strong>Keep.</strong> Work is saved in this browser.
-                    Download XML, export the whole project as JSON, or share its
-                    compressed URL fragment.
+                    <strong>Keep.</strong> Every project edit updates the URL
+                    fragment automatically. Bookmark or copy the URL, download
+                    XML, or export the whole project as JSON. No project data is
+                    saved in browser storage.
                   </li>
                 </ul>
                 <p className="setting-hint">

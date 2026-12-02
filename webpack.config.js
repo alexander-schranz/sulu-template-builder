@@ -47,6 +47,19 @@ module.exports = (env = {}, argv = {}) => {
       },
     ),
   );
+  config.plugins.push(
+    new (require("webpack").NormalModuleReplacementPlugin)(
+      /clipboard$/,
+      (resource) => {
+        if (/sulu-admin-bundle|AdminBundle/.test(resource.context))
+          resource.request = path.join(__dirname, "src/memory-clipboard.js");
+      },
+    ),
+  );
+  config.resolve.alias["loglevel$"] = path.join(
+    __dirname,
+    "src/memory-logger.js",
+  );
   config.plugins.push(new HtmlWebpackPlugin({ template: "src/index.html" }));
   config.devServer = {
     port: 5173,

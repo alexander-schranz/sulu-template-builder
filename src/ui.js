@@ -30,7 +30,13 @@ export function Button({
     <SuluButton
       {...props}
       type={props.type || (props.onClick ? "button" : "submit")}
-      className={className}
+      className={
+        "builder-button " +
+        (/\b(primary|share-button)\b/.test(className) || skin === "primary"
+          ? "builder-primary "
+          : "") +
+        className
+      }
       active={/\b(active|selected)\b/.test(className)}
       skin={
         skin ||
@@ -96,6 +102,9 @@ export function Select({ children, value, onChange, "aria-label": ariaLabel }) {
             option && (
               <SuluSingleSelect.Option
                 value={String(option.props.value ?? option.props.children)}
+                buttonRef={(node) =>
+                  node?.classList.add("builder-select-option")
+                }
               >
                 {option.props.children}
               </SuluSingleSelect.Option>
@@ -216,40 +225,44 @@ export function ListRow({
 export const surfaces = { card: cardStyles.card, light: toolbarStyles.light };
 const icons = {
   plus: "su-plus",
-  code: "fa-code",
+  code: "su-code",
   eye: "su-eye",
   share: "su-share",
   download: "su-download",
   file: "su-code",
   search: "su-search",
-  undo: "fa-undo",
-  redo: "fa-redo",
+  undo: "su-arrow-left",
+  redo: "su-arrow-right",
   trash: "su-trash-alt",
   chevron: "su-angle-right",
   grid: "su-th-large",
   check: "su-check",
   folder: "su-folder",
   upload: "su-upload",
-  mobile: "fa-mobile-alt",
-  desktop: "fa-desktop",
-  help: "fa-question-circle",
+  mobile: "su-mobile",
+  desktop: "su-desktop",
+  help: "su-question-circle",
 };
 export function Icon({ name, size = 18 }) {
-  return <SuluIcon name={icons[name] || name} style={{ fontSize: size }} />;
+  return (
+    <span aria-hidden="true">
+      <SuluIcon name={icons[name] || name} style={{ fontSize: size }} />
+    </span>
+  );
 }
 export function TypeIcon({ type }) {
   const types = {
-    text_line: "fa-font",
+    text_line: "su-align",
     text_area: "su-align-left",
     text_editor: "su-align-justify",
-    number: "fa-hashtag",
+    number: "su-list-ol",
     checkbox: "su-check",
     single_select: "su-caret-down",
     select: "su-list-check",
     date: "su-calendar",
     time: "su-clock",
     datetime: "su-calendar",
-    color: "fa-palette",
+    color: "su-paint",
     email: "su-envelope",
     phone: "su-phone",
     url: "su-link",
@@ -274,7 +287,11 @@ export function TypeIcon({ type }) {
             : type.includes("selection")
               ? "su-list-ul"
               : "su-file-word");
-  return <SuluIcon name={name} />;
+  return (
+    <span aria-hidden="true">
+      <SuluIcon name={name} />
+    </span>
+  );
 }
 
 export function ToolbarAction(props) {
@@ -297,7 +314,10 @@ export function ToolbarAction(props) {
       {...props}
       showText={props.showText ?? !narrow}
       buttonRef={(node) => {
-        if (node && props.label) node.setAttribute("aria-label", props.label);
+        if (!node) return;
+        node.classList.add("builder-toolbar-action");
+        if (props.primary) node.classList.add("builder-primary");
+        if (props.label) node.setAttribute("aria-label", props.label);
       }}
     />
   );

@@ -1,11 +1,7 @@
 const { test, expect } = require("@playwright/test");
+const { encode, decode } = require("../../src/sharing.cjs");
 async function open(page) {
-  await page.addInitScript(
-    (project) =>
-      localStorage.setItem("sulu-studio:v2", JSON.stringify(project)),
-    require("./fixtures/project.cjs"),
-  );
-  await page.goto("/");
+  await page.goto("/" + encode(require("./fixtures/project.cjs")));
   await expect(page.locator(".sulu-preview")).toBeVisible();
 }
 async function drawer(page) {
@@ -141,10 +137,11 @@ test("parameters update the actual native field", async ({ page }) => {
       .last(),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "+ Add parameter", exact: true })
+    .getByRole("button", { name: "Add parameter", exact: true })
     .click();
   await page.getByLabel(/^Parameter name/).fill("default_value");
   await page
+    .locator(".inline-param-editor")
     .getByRole("button", { name: "Add parameter", exact: true })
     .click();
   await page.getByLabel(/^default_value/).fill("first");
@@ -165,9 +162,12 @@ test("visual block types accept nested fields and the file drawer manages XML fi
     .locator(".field-card")
     .filter({ has: page.locator(".block-type-tab") })
     .last();
-  await block.getByRole("button", { name: "+ Add type", exact: true }).click();
+  await block.getByRole("button", { name: "Add type", exact: true }).click();
   await page.getByLabel(/^Type name/).fill("hero");
-  await page.getByRole("button", { name: "Add type", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Add type", exact: true })
+    .click();
   await expect(block.locator(".type-properties")).toBeVisible();
   await page
     .getByTitle("Add Number", { exact: true })
@@ -370,7 +370,7 @@ test("app dialogs are lightweight, parameter creation is inline, and toolbar sta
   ).toHaveCount(0);
   await page.getByTitle("Add Text line", { exact: true }).click();
   await page
-    .getByRole("button", { name: "+ Add parameter", exact: true })
+    .getByRole("button", { name: "Add parameter", exact: true })
     .click();
   await expect(page.locator(".inline-param-editor")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -481,4 +481,138 @@ test("fresh projects start with default and only title and URL", async ({
   await expect(
     page.locator(".sulu-preview").getByRole("textbox", { name: /Title/ }),
   ).toBeVisible();
+});
+test("New project replaces the fragment with a fresh workspace and can be undone", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTitle("Add Number", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Share template", exact: true })
+    .click();
+  const link = await page.getByLabel(/^Share link/).inputValue();
+  expect(link).toContain("#sulu=");
+  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await expect(page.locator(".native-tree-row")).toHaveCount(2);
+  await expect(page.locator(".structure-current-file")).toHaveText(
+    "pages/default.xml",
+  );
+  expect(Object.keys(decode(new URL(page.url()).hash).files)).toEqual([
+    "pages/default.xml",
+  ]);
+  await expect(
+    page.locator(".sulu-preview").getByRole("textbox", { name: /Title/ }),
+  ).toHaveValue("");
+  await drawer(page);
+  await expect(page.locator(".drawer-files .file-link")).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await expect(page.locator(".structure-tree")).toContainText("Number");
+  await expect(page.locator(".drawer-files .file-link")).toHaveCount(3);
+});
+test("URL fragment automatically persists edits, undo, redo and reload without browser storage", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__storageAccess = [];
+    for (const name of ["localStorage", "sessionStorage", "indexedDB"])
+      Object.defineProperty(window, name, {
+        configurable: true,
+        get() {
+          window.__storageAccess.push(name);
+          throw new Error("Persistent browser storage is disabled: " + name);
+        },
+      });
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get() {
+        window.__storageAccess.push("cookie read");
+        return "";
+      },
+      set() {
+        window.__storageAccess.push("cookie write");
+        throw new Error("Cookies are disabled");
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".sulu-preview")).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toMatch(/^#sulu=/);
+  const original = new URL(page.url()).hash;
+  await page.getByTitle("Add Number", { exact: true }).click();
+  await expect
+    .poll(() => decode(new URL(page.url()).hash).files["pages/default.xml"])
+    .toContain('type="number"');
+  const edited = new URL(page.url()).hash;
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).hash).toBe(original);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).hash).toBe(edited);
+  await page.reload();
+  await expect(page.locator(".structure-tree")).toContainText("Number");
+  await page.getByTitle("Add Block", { exact: true }).click();
+  await page.getByTitle("Add Rich text", { exact: true }).click();
+  await expect(page.locator(".ck-editor__editable")).toBeVisible();
+  expect(await page.evaluate(() => window.__storageAccess)).toEqual([]);
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, original);
+  await expect(page.locator(".native-tree-row")).toHaveCount(2);
+  await page.evaluate(() => {
+    location.hash = "";
+  });
+  await expect(page.locator(".native-tree-row")).toHaveCount(2);
+  await expect.poll(() => new URL(page.url()).hash).toMatch(/^#sulu=/);
+});
+
+test("clicking block types edits localized metadata and converts them into global types", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTitle("Add Block", { exact: true }).click();
+  await page.locator(".block-type-tab").click();
+  await expect(
+    page.getByRole("heading", { name: "Block type settings" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Share template", exact: true }),
+  ).toHaveCSS("background-color", "rgb(17, 42, 70)");
+  await expect(
+    page.locator(
+      ".workbench > aside .fa,.workbench > aside .fas,.studio > nav .fa,.studio > nav .fas",
+    ),
+  ).toHaveCount(0);
+
+  await page.getByLabel(/^Type title/).fill("Hero feature");
+  await page
+    .getByLabel(/^Info text/)
+    .fill("Use this type for a featured story.");
+  await page
+    .getByRole("button", { name: "Convert to global type", exact: true })
+    .click();
+  await page.getByLabel(/^Global type name/).fill("hero");
+  await page.getByRole("button", { name: "Convert type", exact: true }).click();
+  await expect(page.locator(".block-type-tab")).toContainText("hero");
+  const files = decode(new URL(page.url()).hash).files;
+  expect(files["pages/default.xml"]).toContain('<type ref="hero"');
+  expect(files["blocks/hero.xml"]).toContain("Hero feature");
+  expect(files["blocks/hero.xml"]).toContain(
+    "Use this type for a featured story.",
+  );
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(".block-type-tab")).toContainText("text");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await page.locator(".block-type-tab").click();
+  await expect(page.locator(".structure-current-file")).toHaveText(
+    "blocks/hero.xml",
+  );
+  await expect(page.getByLabel(/^Template title/)).toHaveValue("Hero feature");
+  await expect(page.getByLabel(/^Info text/)).toHaveValue(
+    "Use this type for a featured story.",
+  );
+  await page.getByLabel(/^Info text/).fill("Shared guidance");
+  await page
+    .getByRole("button", { name: "Back to default.xml", exact: true })
+    .click();
+  await expect(page.locator(".block-type-tab")).toContainText("hero");
 });

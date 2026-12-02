@@ -232,6 +232,88 @@ function compile(files, filename, locale = "en") {
     doc,
   };
 }
+// Extract in one project transaction so Undo restores both files together.
+function extractBlockType(files, filename, path, name) {
+  if (!/^[a-zA-Z][\w-]*$/.test(name))
+    throw new Error("Use a global type name such as hero or text_feature.");
+  const destination = `blocks/${name}.xml`;
+  if (Object.hasOwn(files, destination))
+    throw new Error("This global block file already exists.");
+  for (const [file, xml] of Object.entries(files)) {
+    let root;
+    try {
+      root = parse(xml, file).documentElement;
+    } catch {
+      continue;
+    }
+    if (
+      (root.localName === "type" ||
+        (root.localName === "template" && !child(root, "view"))) &&
+      (root.getAttribute("name") || text(root, "key")) === name
+    )
+      throw new Error("A global type with this name already exists.");
+  }
+  const doc = parse(files[filename], filename);
+  const type = path
+    .split(".")
+    .reduce(
+      (node, index) => elements(node)[Number(index)],
+      doc.documentElement,
+    );
+  if (type?.localName !== "type" || type.hasAttribute("ref"))
+    throw new Error("Select a local block type.");
+  const oldName = type.getAttribute("name");
+  if (
+    children(type.parentNode, "type").some(
+      (t) =>
+        t !== type &&
+        (t.getAttribute("name") || t.getAttribute("ref")) === name,
+    )
+  )
+    throw new Error("This block already has a type with that name.");
+  const global = parse(`<template xmlns="${NS}"><key/></template>`);
+  const root = global.documentElement;
+  child(root, "key").textContent = name;
+  // Retain namespace bindings used by prefixed metadata or include selectors.
+  const ancestors = [];
+  for (let n = type; n?.nodeType === 1; n = n.parentNode) ancestors.unshift(n);
+  for (const ancestor of ancestors)
+    for (const attribute of Array.from(ancestor.attributes || []))
+      if (attribute.name.startsWith("xmlns:"))
+        root.setAttributeNS(
+          attribute.namespaceURI,
+          attribute.name,
+          attribute.value,
+        );
+  for (const attribute of Array.from(type.attributes))
+    if (attribute.namespaceURI === "http://www.w3.org/XML/1998/namespace")
+      root.setAttributeNS(
+        attribute.namespaceURI,
+        attribute.name,
+        attribute.value,
+      );
+  for (const node of Array.from(type.childNodes))
+    root.appendChild(global.importNode(node, true));
+  // Includes retain the same target after moving from pages/ to blocks/.
+  for (const include of Array.from(
+    root.getElementsByTagNameNS(XI, "include"),
+  )) {
+    const target = normalizePath(filename, include.getAttribute("href") || "");
+    include.setAttribute("href", "../" + target);
+  }
+  const block = type.parentNode.parentNode;
+  if (block.getAttribute("default-type") === oldName)
+    block.setAttribute("default-type", name);
+  const reference = doc.createElementNS(NS, "type");
+  reference.setAttribute("ref", name);
+  type.parentNode.replaceChild(reference, type);
+  return {
+    ...files,
+    [filename]: serialize(doc),
+    [destination]:
+      '<?xml version="1.0" encoding="UTF-8"?>\n' + serialize(global),
+  };
+}
 function serialize(doc) {
   return new XMLSerializer().serializeToString(doc);
 }
@@ -249,4 +331,5 @@ module.exports = {
   serialize,
   localized,
   normalizePath,
+  extractBlockType,
 };

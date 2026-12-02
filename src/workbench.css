@@ -4,6 +4,7 @@
   background: transparent;
   display: flex;
   align-items: center;
+  height: 60px;
   gap: 14px;
   padding: 0 24px;
   color: #112a46;
@@ -82,13 +83,13 @@
   background: #f0f5f8;
 }
 .studio-list-row:focus-visible {
-  outline: 2px solid #52b6ca;
+  outline: 2px solid #112a46;
   outline-offset: -2px;
 }
 .studio-list-row.is-active {
-  background: #eaf5f8;
-  color: #15778c;
-  box-shadow: inset 2px 0 #52b6ca;
+  background: #edf1f5;
+  color: #112a46;
+  box-shadow: inset 2px 0 #112a46;
 }
 .row-icon {
   color: #8a9ba8;
@@ -100,7 +101,7 @@
   width: 18px;
 }
 .is-active .row-icon {
-  color: #2d9cb2;
+  color: #112a46;
 }
 .row-copy {
   min-width: 0;
@@ -215,7 +216,7 @@
   border-bottom: 1px solid #edf0f3;
 }
 .large-symbol {
-  color: #52a8bc;
+  color: #112a46;
   font-size: 21px;
 }
 .inspector-selection strong {
@@ -327,10 +328,10 @@
   min-height: 34px;
   margin: 3px 0;
   padding: 7px 9px;
-  background: #edf8fb;
-  border: 1px dashed #52b6ca;
+  background: #edf1f5;
+  border: 1px dashed #112a46;
   border-radius: 4px;
-  color: #2589a0;
+  color: #112a46;
   font-size: 11px;
 }
 .drop-indicator small {
@@ -341,7 +342,7 @@
   transition: none;
 }
 .pane-splitter:hover {
-  background: #deedf3;
+  background: #edf1f5;
 }
 .studio-modal-backdrop {
   position: fixed;
@@ -425,6 +426,12 @@
   }
 }
 .app-brand > span:first-child {
+  display: flex;
+  align-items: center;
+  height: 60px;
+}
+.app-brand > span:first-child > span {
+  display: block;
   line-height: 60px;
 }
 /* Keep scroll tracks on pane edges; only the scrolling content has gutters. */
@@ -481,7 +488,7 @@
   padding: 5px 0;
   border: 0;
   background: transparent;
-  color: #278da3;
+  color: #112a46;
   font: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -490,7 +497,7 @@
   color: #112a46;
 }
 .structure-back:focus-visible {
-  outline: 2px solid #52b6ca;
+  outline: 2px solid #112a46;
   outline-offset: 3px;
 }
 .structure-current-file {
@@ -504,4 +511,29 @@
   .structure-file-navigation {
     padding: 0 8px 12px;
   }
+}
+
+/* Builder controls use Sulu's blue zodiac; native form controls keep their skin. */
+.builder-button.builder-primary:not(:disabled),
+.builder-toolbar-action.builder-primary:not(:disabled),
+.builder-toolbar-action.builder-primary:not(:disabled):hover {
+  background: #112a46;
+  border-color: #112a46;
+  color: white;
+}
+.builder-toolbar-action:not(:disabled):not(.builder-primary):hover,
+.builder-select-option:not(:disabled):focus,
+.native-select button:not(:disabled):hover,
+.native-select button:not(:disabled):focus {
+  color: #112a46;
+}
+.builder-button:focus-visible,
+.builder-toolbar-action:focus-visible {
+  outline: 2px solid #112a46;
+  outline-offset: -2px;
+}
+
+.block-type-tab.is-selected:not(:disabled) {
+  color: #112a46 !important;
+  background: #edf1f5 !important;
 }

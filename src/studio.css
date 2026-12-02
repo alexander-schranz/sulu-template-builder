@@ -585,3 +585,24 @@
     padding: 10px;
   }
 }
+/* One full-height scrolling surface per pane, with matching top/bottom edges.
+   Headers and footers belong to that surface instead of shortening its track. */
+.workbench > .library,
+.workbench > .structure-pane,
+.workbench > .inspector,
+.workbench > .live-preview {
+  display: block;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.library-scroll,
+.structure-pane .structure-tree,
+.settings-scroll,
+.native-preview-scroll {
+  flex: none;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}

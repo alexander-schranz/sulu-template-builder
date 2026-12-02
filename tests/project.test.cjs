@@ -9,6 +9,7 @@ const {
   parse,
   serialize,
   normalizePath,
+  extractBlockType,
 } = require("../src/project.cjs");
 const { encode, decode, validate } = require("../src/sharing.cjs");
 const ns = "http://schemas.sulu.io/template/template";
@@ -153,5 +154,39 @@ test("Composer contains only Sulu and no Symfony or skeleton packages", () => {
   assert.equal(
     lock.packages[0].source.reference,
     "5ad09e1d8caaa3fb4ff1b42b4b0a6a5d0e5ed276",
+  );
+});
+
+test("extracting a block type preserves metadata, nested fields and relative includes", () => {
+  const files = {
+    "pages/nested/page.xml": wrap(
+      '<block name="content" default-type="text"><types><type name="text"><meta><title lang="en">Feature</title><title lang="de">Merkmal</title><info_text lang="en">Help text</info_text></meta><properties><!-- keep me --><xi:include href="../../includes/fields.xml" xpointer="xmlns(t=' +
+        ns +
+        ') xpointer(/t:properties/*)"/><block name="nested" default-type="inner"><types><type name="inner"><properties><property name="detail" type="text_line"/></properties></type></types></block></properties></type></types></block>',
+    ),
+    "includes/fields.xml": `<properties xmlns="${ns}"><property name="heading" type="text_line"/></properties>`,
+  };
+  const before = compile(files, "pages/nested/page.xml");
+  const result = extractBlockType(
+    files,
+    "pages/nested/page.xml",
+    "2.0.0.0",
+    "feature",
+  );
+  assert.match(result["pages/nested/page.xml"], /default-type="feature"/);
+  assert.match(result["pages/nested/page.xml"], /<type ref="feature"/);
+  assert.match(result["blocks/feature.xml"], /<info_text lang="en">Help text/);
+  assert.match(result["blocks/feature.xml"], /<!-- keep me -->/);
+  assert.match(result["blocks/feature.xml"], /href="..\/includes\/fields.xml"/);
+  const after = compile(result, "pages/nested/page.xml");
+  assert.deepEqual(
+    after.schema.content.types.feature,
+    before.schema.content.types.text,
+  );
+  assert.match(files["pages/nested/page.xml"], /<type name="text"/);
+  assert.throws(
+    () =>
+      extractBlockType(result, "pages/nested/page.xml", "2.0.0.0", "feature"),
+    /already exists/,
   );
 });
