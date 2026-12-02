@@ -310,6 +310,12 @@ export default function App() {
       initialFragmentError.current = false;
       return;
     }
+    // Keep an untouched fresh workspace at its original, shareable base URL.
+    if (
+      !location.hash &&
+      JSON.stringify(project) === JSON.stringify(defaultProject())
+    )
+      return;
     try {
       const fragment = encode(project);
       if (location.hash !== fragment)

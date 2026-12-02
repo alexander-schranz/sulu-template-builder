@@ -537,15 +537,22 @@ test("URL fragment automatically persists edits, undo, redo and reload without b
   });
   await page.goto("/");
   await expect(page.locator(".sulu-preview")).toBeVisible();
-  await expect.poll(() => new URL(page.url()).hash).toMatch(/^#sulu=/);
-  const original = new URL(page.url()).hash;
+  expect(new URL(page.url()).hash).toBe("");
+  await page.locator(".native-tree-row").first().click();
+  await page.getByRole("button", { name: "XML & Files", exact: true }).click();
+  expect(new URL(page.url()).hash).toBe("");
   await page.getByTitle("Add Number", { exact: true }).click();
+  await expect.poll(() => new URL(page.url()).hash).toMatch(/^#sulu=/);
   await expect
     .poll(() => decode(new URL(page.url()).hash).files["pages/default.xml"])
     .toContain('type="number"');
   const edited = new URL(page.url()).hash;
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect.poll(() => new URL(page.url()).hash).toBe(original);
+  await expect(page.locator(".native-tree-row")).toHaveCount(2);
+  await expect
+    .poll(() => decode(new URL(page.url()).hash).files["pages/default.xml"])
+    .not.toContain('type="number"');
+  const original = new URL(page.url()).hash;
   await page.getByRole("button", { name: "Redo", exact: true }).click();
   await expect.poll(() => new URL(page.url()).hash).toBe(edited);
   await page.reload();
@@ -562,7 +569,7 @@ test("URL fragment automatically persists edits, undo, redo and reload without b
     location.hash = "";
   });
   await expect(page.locator(".native-tree-row")).toHaveCount(2);
-  await expect.poll(() => new URL(page.url()).hash).toMatch(/^#sulu=/);
+  await expect.poll(() => new URL(page.url()).hash).toBe("");
 });
 
 test("clicking block types edits localized metadata and converts them into global types", async ({
