@@ -53,8 +53,8 @@ Use **New project** in the toolbar for a fresh workspace containing only `pages/
 - Renaming a file does not rewrite existing includes automatically. File deletion can be undone.
 - Download the active file as XML, or export/import the full workspace as JSON.
 - Share compresses every XML file, the active file and locale into `#sulu=…`. A recipient opens an independent copy. No XML is uploaded to an application backend.
-- The URL fragment is the only persistent project storage and updates automatically after every edit, file change, undo and redo. Reloading or opening that URL restores the project. A URL without a fragment starts fresh and stays unchanged until the first project edit. No localStorage, sessionStorage, cookies or database stores the project.
-- Sample form content and uploaded media are excluded from share links. Uploaded media lasts for the browser session. Large projects may exceed browser or messaging-service URL limits; use project export instead.
+- The URL fragment is the only persistent project storage and updates automatically after every XML edit, preview data change, file change, undo and redo. It includes a `formData` map keyed by XML filename. Reloading or opening that URL restores the project and its preview values, blocks and block settings. A URL without a fragment starts fresh and stays unchanged until the first edit. No localStorage, sessionStorage, cookies or database stores the project. Older fragments without `formData` remain supported.
+- The share dialog can include `previewOnly: true` in its link to show just the form preview. **Open in editor** restores the editing columns without clearing the form. Project JSON exports also include form data. Uploaded media files are excluded from links and exports and last for the browser session. Large projects may exceed browser or messaging-service URL limits; use project export instead.
 
 Visual edits operate on the original XML DOM. Attributes, tags, params, locales and comments outside the edited property survive. Invalid XML remains editable and produces an error. **“XML parsed” indicates local XML parsing and metadata compilation, not PHP/XSD validation.**
 

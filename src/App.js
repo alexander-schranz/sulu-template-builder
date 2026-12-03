@@ -17,7 +17,11 @@ import View from "sulu-admin-bundle/components/View";
 import formViewStyles from "sulu-admin-bundle/views/Form/form.scss";
 import Divider from "sulu-admin-bundle/components/Divider";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { unstable_batchedUpdates } from "react-dom";
 import Walkthrough, { shouldShowWalkthrough } from "./Walkthrough";
+import ConditionInput from "./ConditionInput";
+import { conditionSuggestions } from "./conditions.cjs";
+import { previewSelection } from "./preview-selection.cjs";
 import {
   compile,
   extractBlockType,
@@ -183,7 +187,9 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [fileTrail, setFileTrail] = useState([]);
   const structureTreeRef = useRef();
-  const fileData = useRef({});
+  const settingsRef = useRef();
+  const [previewReference, setPreviewReference] = useState(null);
+  const fileData = useRef({ ...boot.project.formData });
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState(boot.error || "");
   const [dialog, setDialog] = useState(null);
@@ -191,9 +197,13 @@ export default function App() {
   const [expandedTypes, setExpandedTypes] = useState({});
   const directoryInput = useRef();
   const [dialogError, setDialogError] = useState("");
-  const [data, setData] = useState(initialData);
+  const [data, setData] = useState(
+    () => boot.project.formData?.[boot.project.active] || initialData,
+  );
+  const [previewRevision, setPreviewRevision] = useState(0);
   const [showData, setShowData] = useState(false);
   const [shareLink, setShareLink] = useState("");
+  const [sharePreviewOnly, setSharePreviewOnly] = useState(false);
   const fileInput = useRef();
   const source = project.files[project.active];
   const previewFile = project.active;
@@ -220,6 +230,35 @@ export default function App() {
   }, [source]);
   useEffect(() => setParamDraft(null), [selected, project.active]);
   const selectedNode = raw && selected !== null ? byPath(raw, selected) : null;
+  useEffect(() => setPreviewReference(null), [project.active]);
+  function focusPreviewField(schemaPath) {
+    if (previewHover || project.previewOnly) return;
+    const match = previewSelection(raw, schemaPath);
+    if (!match) return;
+    const path = nodePath(match.node);
+    setExpandedTypes((previous) => {
+      const next = { ...previous };
+      match.types.forEach((type) => {
+        next[nodePath(type)] = true;
+      });
+      return next;
+    });
+    setSelected(path);
+    setPreviewReference(match.reference ? nodePath(match.reference) : null);
+    requestAnimationFrame(() => {
+      const target = structureTreeRef.current?.querySelector(
+        `[data-structure-path="${path}"]`,
+      );
+      target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (settingsRef.current && path !== selected)
+        settingsRef.current.scrollTop = 0;
+    });
+  }
+  const conditionOptions = useMemo(
+    () =>
+      conditionSuggestions(result.schema, selectedNode, data, project.locale),
+    [result.schema, selectedNode, data, project.locale],
+  );
   const liveResult = useMemo(() => {
     if (!previewHover) return result;
     try {
@@ -252,10 +291,33 @@ export default function App() {
     visit(liveResult.schema);
     return [...found];
   }, [liveResult]);
-  function commit(next) {
-    setHistory((h) => [...h.slice(-49), project]);
-    setFuture([]);
-    setProject(next);
+  function projectSnapshot() {
+    const stored = { ...fileData.current, [project.active]: data };
+    return {
+      ...project,
+      formData: Object.fromEntries(
+        Object.entries(stored).filter(([filename]) =>
+          Object.hasOwn(project.files, filename),
+        ),
+      ),
+    };
+  }
+  function restoreFormData(next) {
+    fileData.current = { ...next.formData };
+    setData(next.formData?.[next.active] || { ...initialData });
+    setPreviewRevision((revision) => revision + 1);
+  }
+  function commit(next, restore = false) {
+    unstable_batchedUpdates(() => {
+      setHistory((h) => [...h.slice(-49), projectSnapshot()]);
+      setFuture([]);
+      setProject(next);
+      if (restore) restoreFormData(next);
+      else if (next.active !== project.active) {
+        fileData.current[project.active] = data;
+        setData(fileData.current[next.active] || {});
+      }
+    });
   }
   function updateXml(xml) {
     commit({ ...project, files: { ...project.files, [project.active]: xml } });
@@ -270,7 +332,7 @@ export default function App() {
     }
   }
   function newProject() {
-    commit(defaultProject());
+    commit(defaultProject(), true);
     setSelected(null);
     setFileTrail([]);
     fileData.current = {};
@@ -294,15 +356,22 @@ export default function App() {
   }
   function undo() {
     if (!history.length) return;
-    setFuture((f) => [project, ...f]);
-    setProject(history[history.length - 1]);
+    setFuture((f) => [projectSnapshot(), ...f]);
+    const previous = history[history.length - 1];
+    unstable_batchedUpdates(() => {
+      setProject(previous);
+      restoreFormData(previous);
+    });
     setHistory((h) => h.slice(0, -1));
     setSelected(null);
   }
   function redo() {
     if (!future.length) return;
-    setHistory((h) => [...h, project]);
-    setProject(future[0]);
+    setHistory((h) => [...h, projectSnapshot()]);
+    unstable_batchedUpdates(() => {
+      setProject(future[0]);
+      restoreFormData(future[0]);
+    });
     setFuture((f) => f.slice(1));
     setSelected(null);
   }
@@ -315,11 +384,13 @@ export default function App() {
     // Keep an untouched fresh workspace at its original, shareable base URL.
     if (
       !location.hash &&
-      JSON.stringify(project) === JSON.stringify(defaultProject())
+      JSON.stringify(project) === JSON.stringify(defaultProject()) &&
+      JSON.stringify(data) === JSON.stringify(initialData) &&
+      !Object.keys(fileData.current).length
     )
       return;
     try {
-      const fragment = encode(project);
+      const fragment = encode(projectSnapshot());
       if (location.hash !== fragment)
         window.history.replaceState(
           null,
@@ -329,18 +400,19 @@ export default function App() {
     } catch (error) {
       setNotice("Could not update the URL: " + error.message);
     }
-  }, [project]);
+  }, [project, data]);
   useEffect(() => {
     const listener = () => {
       try {
         const next = location.hash ? decode(location.hash) : defaultProject();
-        setProject(next);
-        setFileTrail([]);
-        fileData.current = {};
-        setData({});
-        setSelected(null);
-        setHistory([]);
-        setFuture([]);
+        unstable_batchedUpdates(() => {
+          setProject(next);
+          setFileTrail([]);
+          restoreFormData(next);
+          setSelected(null);
+          setHistory([]);
+          setFuture([]);
+        });
       } catch (error) {
         setNotice(error.message);
       }
@@ -670,16 +742,29 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function share() {
-    const link = location.href.split("#")[0] + encode(project);
+    let link;
+    try {
+      link = createShareLink(Boolean(project.previewOnly));
+    } catch (error) {
+      setNotice(error.message);
+      return;
+    }
+    setSharePreviewOnly(Boolean(project.previewOnly));
     historyReplace(link);
     setShareLink(link);
     setDialog("share");
     try {
       await navigator.clipboard.writeText(link);
-      setNotice("Share link copied. All XML files are included.");
+      setNotice("Share link copied. All XML files and form data are included.");
     } catch {
       setNotice("Copy the link from the share dialog.");
     }
+  }
+  function createShareLink(previewOnly) {
+    return (
+      location.href.split("#")[0] +
+      encode({ ...projectSnapshot(), previewOnly })
+    );
   }
   function historyReplace(link) {
     window.history.replaceState(null, "", link);
@@ -691,7 +776,7 @@ export default function App() {
       for (const file of files) {
         if (file.name.endsWith(".json")) {
           const imported = validate(JSON.parse(await file.text()));
-          commit(imported);
+          commit(imported, true);
           setSelected(null);
           return;
         }
@@ -779,7 +864,9 @@ export default function App() {
           throw new Error("A file with this name already exists.");
         const files = { ...project.files, [name]: source };
         delete files[project.active];
-        commit(validate({ ...project, files, active: name }));
+        const formData = { ...projectSnapshot().formData, [name]: data };
+        delete formData[project.active];
+        commit(validate({ ...project, files, active: name, formData }), true);
         setSelected(null);
         setDialog(null);
         setNotice(
@@ -1145,8 +1232,12 @@ export default function App() {
               description={type}
               icon={<TypeIcon type={type || "text_line"} />}
               active={active}
+              data-structure-path={path}
               hasChildren={group || block}
-              onClick={() => setSelected(path)}
+              onClick={() => {
+                setPreviewReference(null);
+                setSelected(path);
+              }}
               onDragOver={(event) => hoverNode(event, node)}
               onDrop={drop}
             />
@@ -1178,10 +1269,14 @@ export default function App() {
                     <Button
                       className={
                         "block-type-tab" +
-                        (selected === nodePath(t) ? " is-selected" : "")
+                        (selected === nodePath(t) ||
+                        (active && previewReference === nodePath(t))
+                          ? " is-selected"
+                          : "")
                       }
                       key={t.getAttribute("name") || t.getAttribute("ref")}
                       onClick={() => {
+                        setPreviewReference(null);
                         if (t.hasAttribute("ref")) {
                           const ref = t.getAttribute("ref");
                           const file = Object.keys(project.files).find(
@@ -1315,47 +1410,61 @@ export default function App() {
           </button>
         </Toolbar.Controls>
         <Toolbar.Controls>
-          <ToolbarAction
-            icon="su-plus"
-            label="New project"
-            onClick={newProject}
-          />
-          <ToolbarAction
-            icon="su-arrow-left"
-            label="Undo"
-            showText={false}
-            disabled={!history.length}
-            onClick={undo}
-          />
-          <ToolbarAction
-            icon="su-arrow-right"
-            label="Redo"
-            showText={false}
-            disabled={!future.length}
-            onClick={redo}
-          />
-          <ToolbarAction
-            icon="su-code"
-            label="XML & Files"
-            active={drawerOpen}
-            onClick={() => setDrawerOpen(!drawerOpen)}
-          />
-          <ToolbarAction
-            icon="su-information"
-            label="Guide"
-            onClick={() => setDialog("help")}
-          />
-          <ToolbarAction
-            icon="su-download"
-            label="Export project"
-            onClick={() =>
-              download(
-                "sulu-project.json",
-                JSON.stringify({ ...project, preview: previewFile }, null, 2),
-                "application/json",
-              )
-            }
-          />
+          {project.previewOnly ? (
+            <ToolbarAction
+              icon="su-pen"
+              label="Open in editor"
+              onClick={() => setProject({ ...project, previewOnly: false })}
+            />
+          ) : (
+            <>
+              <ToolbarAction
+                icon="su-plus"
+                label="New project"
+                onClick={newProject}
+              />
+              <ToolbarAction
+                icon="su-arrow-left"
+                label="Undo"
+                showText={false}
+                disabled={!history.length}
+                onClick={undo}
+              />
+              <ToolbarAction
+                icon="su-arrow-right"
+                label="Redo"
+                showText={false}
+                disabled={!future.length}
+                onClick={redo}
+              />
+              <ToolbarAction
+                icon="su-code"
+                label="XML & Files"
+                active={drawerOpen}
+                onClick={() => setDrawerOpen(!drawerOpen)}
+              />
+              <ToolbarAction
+                icon="su-information"
+                label="Guide"
+                onClick={() => setDialog("help")}
+              />
+              <ToolbarAction
+                icon="su-download"
+                label="Export project"
+                onClick={() =>
+                  download(
+                    "sulu-project.json",
+                    JSON.stringify(
+                      { ...projectSnapshot(), preview: previewFile },
+                      null,
+                      2,
+                    ),
+                    "application/json",
+                  )
+                }
+              />
+            </>
+          )}
           <ToolbarAction
             primary
             icon="su-share"
@@ -1384,453 +1493,501 @@ export default function App() {
         className="workbench"
         ref={workbenchRef}
         style={{
-          gridTemplateColumns: `${paneWidths[0] === null ? "min(25%, 280px)" : paneWidths[0] + "px"} 6px ${paneWidths[1] === null ? "min(25%, 280px)" : paneWidths[1] + "px"} 6px ${paneWidths[2] + "px"} 6px minmax(0, 1fr)`,
+          gridTemplateColumns: project.previewOnly
+            ? "minmax(0, 1fr)"
+            : `${paneWidths[0] === null ? "min(25%, 280px)" : paneWidths[0] + "px"} 6px ${paneWidths[1] === null ? "min(25%, 280px)" : paneWidths[1] + "px"} 6px ${paneWidths[2] + "px"} 6px minmax(0, 1fr)`,
         }}
       >
-        <aside className={"library " + surfaces.light}>
-          <div className="library-scroll">
-            <div className="aside-heading">
-              <span>FIELD LIBRARY</span>
-              <span className="count">{fieldTypes.length}</span>
-            </div>
-            <p className="library-intro">Sulu content types</p>
-            <div className="search">
-              <Icon name="search" size={16} />
-              <Input
-                aria-label="Search fields"
-                placeholder="Find a field…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <kbd>/</kbd>
-            </div>
-            <div className="field-library">
-              {["Text", "Basic", "Media", "Structure", "Content"].map(
-                (category) => {
-                  const types = fieldTypes.filter(
-                    (t) =>
-                      t[4] === category &&
-                      t
-                        .slice(0, 3)
-                        .join(" ")
-                        .toLowerCase()
-                        .includes(query.toLowerCase()),
-                  );
-                  return (
-                    !!types.length && (
-                      <div className="field-category" key={category}>
-                        <h3>{category}</h3>
-                        {types.map(([type, title, description]) => (
-                          <ListRow
-                            key={type}
-                            className="component-row"
-                            label={title}
-                            description={description}
-                            icon={<TypeIcon type={type} />}
-                            title={"Add " + title}
-                            draggable
-                            onDragStart={(event) => beginDrag(event, { type })}
-                            onDragEnd={endDrag}
-                            onClick={() => addField(type)}
-                          />
-                        ))}
-                      </div>
-                    )
-                  );
-                },
-              )}
-            </div>
-          </div>
-          <footer className="library-footer">
-            <span className="tiny-grid">⠿</span> Drag fields into the structure
-            or preview
-          </footer>
-        </aside>
-        {splitter(0, "Resize component library")}
-        <aside
-          ref={structureTreeRef}
-          className={surfaces.light + " structure-pane"}
-        >
-          <div className="structure-heading">
-            <div>
-              <h3>Structure</h3>
-              <small>{project.active.split("/").pop()}</small>
-            </div>
-            <Button onClick={() => setSelected(null)}>File settings</Button>
-          </div>
-          <nav
-            className="structure-file-navigation"
-            aria-label="Structure file navigation"
-          >
-            {backFile && (
-              <button
-                type="button"
-                className="structure-back"
-                onClick={goBackToFile}
-                aria-label={"Back to " + backFile.split("/").pop()}
-              >
-                <Icon name="su-arrow-left" size={12} />
-                <span>Back to {backFile.split("/").pop()}</span>
-              </button>
-            )}
-            <span className="structure-current-file" title={project.active}>
-              {project.active}
-            </span>
-          </nav>
-          <div
-            className="structure-tree"
-            onDragOver={(event) =>
-              hoverAt(event, null, null, "End of template")
-            }
-            onDrop={drop}
-          >
-            {tree(rawProperties)}
-            {dropMarker(null)}
-            <Button
-              className="nested-add"
-              onClick={() => addField("text_line")}
+        {!project.previewOnly && (
+          <>
+            <aside className={"library " + surfaces.light}>
+              <div className="library-scroll">
+                <div className="aside-heading">
+                  <span>FIELD LIBRARY</span>
+                  <span className="count">{fieldTypes.length}</span>
+                </div>
+                <p className="library-intro">Sulu content types</p>
+                <div className="search">
+                  <Icon name="search" size={16} />
+                  <Input
+                    aria-label="Search fields"
+                    placeholder="Find a field…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <kbd>/</kbd>
+                </div>
+                <div className="field-library">
+                  {["Text", "Basic", "Media", "Structure", "Content"].map(
+                    (category) => {
+                      const types = fieldTypes.filter(
+                        (t) =>
+                          t[4] === category &&
+                          t
+                            .slice(0, 3)
+                            .join(" ")
+                            .toLowerCase()
+                            .includes(query.toLowerCase()),
+                      );
+                      return (
+                        !!types.length && (
+                          <div className="field-category" key={category}>
+                            <h3>{category}</h3>
+                            {types.map(([type, title, description]) => (
+                              <ListRow
+                                key={type}
+                                className="component-row"
+                                label={title}
+                                description={description}
+                                icon={<TypeIcon type={type} />}
+                                title={"Add " + title}
+                                draggable
+                                onDragStart={(event) =>
+                                  beginDrag(event, { type })
+                                }
+                                onDragEnd={endDrag}
+                                onClick={() => addField(type)}
+                              />
+                            ))}
+                          </div>
+                        )
+                      );
+                    },
+                  )}
+                </div>
+              </div>
+              <footer className="library-footer">
+                <span className="tiny-grid">⠿</span> Drag fields into the
+                structure or preview
+              </footer>
+            </aside>
+            {splitter(0, "Resize component library")}
+            <aside
+              ref={structureTreeRef}
+              className={surfaces.light + " structure-pane"}
             >
-              <Icon name="su-plus" size={12} /> Add property
-            </Button>
-          </div>
-        </aside>
-        {splitter(1, "Resize structure")}
-        <aside className={surfaces.light + " inspector"}>
-          <div className="settings-scroll">
-            <h3>
-              {selectedNode?.localName === "type"
-                ? "Block type settings"
-                : selectedNode
-                  ? "Property settings"
-                  : "Template settings"}
-            </h3>
-            {selectedNode?.localName === "type" ? (
-              <div className="inspector-content">
-                <p>{selectedNode.getAttribute("name")}</p>
-                {metadataFields(selectedNode, selected)}
+              <div className="structure-heading">
+                <div>
+                  <h3>Structure</h3>
+                  <small>{project.active.split("/").pop()}</small>
+                </div>
+                <Button onClick={() => setSelected(null)}>File settings</Button>
+              </div>
+              <nav
+                className="structure-file-navigation"
+                aria-label="Structure file navigation"
+              >
+                {backFile && (
+                  <button
+                    type="button"
+                    className="structure-back"
+                    onClick={goBackToFile}
+                    aria-label={"Back to " + backFile.split("/").pop()}
+                  >
+                    <Icon name="su-arrow-left" size={12} />
+                    <span>Back to {backFile.split("/").pop()}</span>
+                  </button>
+                )}
+                <span className="structure-current-file" title={project.active}>
+                  {project.active}
+                </span>
+              </nav>
+              <div
+                className="structure-tree"
+                onDragOver={(event) =>
+                  hoverAt(event, null, null, "End of template")
+                }
+                onDrop={drop}
+              >
+                {tree(rawProperties)}
+                {dropMarker(null)}
                 <Button
-                  onClick={() => {
-                    setNewName(selectedNode.getAttribute("name"));
-                    setDialogError("");
-                    setDialog("extract");
-                  }}
+                  className="nested-add"
+                  onClick={() => addField("text_line")}
                 >
-                  <Icon name="su-exchange" size={14} /> Convert to global type
+                  <Icon name="su-plus" size={12} /> Add property
                 </Button>
               </div>
-            ) : selectedNode ? (
-              <>
-                <div className="inspector-selection">
-                  <span className="large-symbol">
-                    <TypeIcon type={selectedType || "text_line"} />
-                  </span>
-                  <div>
-                    <strong>
-                      {fieldTypes.find((t) => t[0] === selectedType)?.[1] ||
-                        selectedType}
-                    </strong>
-                    <small>
-                      {selectedNode.getAttribute("name") ||
-                        "Shared XML fragment"}
-                    </small>
+            </aside>
+            {splitter(1, "Resize structure")}
+            <aside className={surfaces.light + " inspector"} ref={settingsRef}>
+              <div className="settings-scroll">
+                {selectedNode && (
+                  <Button
+                    className="template-settings-back"
+                    skin="link"
+                    onClick={() => setSelected(null)}
+                  >
+                    <Icon name="su-arrow-left" size={12} /> Back to Template
+                    settings
+                  </Button>
+                )}
+                <h3>
+                  {selectedNode?.localName === "type"
+                    ? "Block type settings"
+                    : selectedNode
+                      ? "Property settings"
+                      : "Template settings"}
+                </h3>
+                {selectedNode?.localName === "type" ? (
+                  <div className="inspector-content">
+                    <p>{selectedNode.getAttribute("name")}</p>
+                    {metadataFields(selectedNode, selected)}
+                    <Button
+                      onClick={() => {
+                        setNewName(selectedNode.getAttribute("name"));
+                        setDialogError("");
+                        setDialog("extract");
+                      }}
+                    >
+                      <Icon name="su-exchange" size={14} /> Convert to global
+                      type
+                    </Button>
                   </div>
-                </div>
-                <div className="inspector-content">
-                  {selectedType === "include" ? (
-                    <>
-                      <Label>
-                        File path
-                        <Input
-                          value={selectedNode.getAttribute("href")}
-                          onChange={(e) => changeAttr("href", e.target.value)}
-                        />
-                      </Label>
-                      <Label>
-                        XPointer
-                        <TextArea
-                          rows="5"
-                          value={selectedNode.getAttribute("xpointer") || ""}
-                          onChange={(e) =>
-                            changeAttr("xpointer", e.target.value)
-                          }
-                        />
-                      </Label>
-                      <p className="setting-hint">
-                        Paths are relative to the current file. The include is
-                        resolved locally.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <Label>
-                        Field name
-                        <Input
-                          value={selectedNode.getAttribute("name") || ""}
-                          onChange={(e) => changeAttr("name", e.target.value)}
-                        />
-                        <small>The key used to store content.</small>
-                      </Label>
-                      <Label>
-                        Label{" "}
-                        <span className="input-locale">
-                          {project.locale.toUpperCase()}
-                        </span>
-                        <Input
-                          value={
-                            localized(selectedNode, "title", project.locale) ||
-                            ""
-                          }
-                          onChange={(e) =>
-                            mutate((doc) =>
-                              labelNode(
-                                doc,
-                                byPath(doc, selected),
-                                e.target.value,
-                                project.locale,
-                              ),
-                            )
-                          }
-                        />
-                      </Label>
-                      {selectedNode.localName === "property" && (
-                        <Label>
-                          Content type
-                          <Select
-                            value={selectedType}
-                            onChange={(e) => changeAttr("type", e.target.value)}
-                          >
-                            {supportedTypes.map((type) => (
-                              <option key={type}>{type}</option>
-                            ))}
-                          </Select>
-                        </Label>
-                      )}
-                      <Divider />
-                      <h3>Layout</h3>
-                      <Label>
-                        Column width
-                        <Select
-                          value={selectedNode.getAttribute("colspan") || "12"}
-                          onChange={(e) =>
-                            changeAttr("colspan", e.target.value)
-                          }
-                        >
-                          {[12, 8, 6, 4, 3, 2, 1].map((n) => (
-                            <option key={n} value={n}>
-                              {n === 12
-                                ? "Full width"
-                                : n === 6
-                                  ? "Half width"
-                                  : n === 4
-                                    ? "One third"
-                                    : n + " columns"}{" "}
-                              · {n}/12
-                            </option>
-                          ))}
-                        </Select>
-                      </Label>
-                      <div className="column-preview">
-                        {Array.from({ length: 12 }, (_, i) => (
-                          <span
-                            key={i}
-                            className={
-                              i <
-                              Number(selectedNode.getAttribute("colspan") || 12)
-                                ? "filled"
-                                : ""
-                            }
-                          />
-                        ))}
+                ) : selectedNode ? (
+                  <>
+                    <div className="inspector-selection">
+                      <span className="large-symbol">
+                        <TypeIcon type={selectedType || "text_line"} />
+                      </span>
+                      <div>
+                        <strong>
+                          {fieldTypes.find((t) => t[0] === selectedType)?.[1] ||
+                            selectedType}
+                        </strong>
+                        <small>
+                          {selectedNode.getAttribute("name") ||
+                            "Shared XML fragment"}
+                        </small>
                       </div>
-                      <Divider />
-                      <h3>Behavior</h3>
-                      <Label className="checkbox-setting">
-                        <span>
-                          Required field<small>Content must be provided.</small>
-                        </span>
-                        <Input
-                          type="checkbox"
-                          checked={
-                            selectedNode.getAttribute("mandatory") === "true"
-                          }
-                          onChange={(e) =>
-                            changeAttr("mandatory", e.target.checked)
-                          }
-                        />
-                      </Label>
-                      <Label>
-                        Visibility condition
-                        <Input
-                          placeholder="e.g. theme == 'dark'"
-                          value={
-                            selectedNode.getAttribute("visibleCondition") || ""
-                          }
-                          onChange={(e) =>
-                            changeAttr("visibleCondition", e.target.value)
-                          }
-                        />
-                      </Label>
-                      <Label>
-                        Disabled condition
-                        <Input
-                          placeholder="e.g. theme == 'dark'"
-                          value={
-                            selectedNode.getAttribute("disabledCondition") || ""
-                          }
-                          onChange={(e) =>
-                            changeAttr("disabledCondition", e.target.value)
-                          }
-                        />
-                      </Label>
-                      {["block", "image_map"].includes(selectedType) && (
+                    </div>
+                    <div className="inspector-content">
+                      {selectedType === "include" ? (
                         <>
                           <Label>
-                            Default type
+                            File path
                             <Input
-                              value={
-                                selectedNode.getAttribute("default-type") || ""
-                              }
+                              value={selectedNode.getAttribute("href")}
                               onChange={(e) =>
-                                changeAttr("default-type", e.target.value)
+                                changeAttr("href", e.target.value)
                               }
                             />
                           </Label>
-                          <div className="paired">
+                          <Label>
+                            XPointer
+                            <TextArea
+                              rows="5"
+                              value={
+                                selectedNode.getAttribute("xpointer") || ""
+                              }
+                              onChange={(e) =>
+                                changeAttr("xpointer", e.target.value)
+                              }
+                            />
+                          </Label>
+                          <p className="setting-hint">
+                            Paths are relative to the current file. The include
+                            is resolved locally.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <Label>
+                            Field name
+                            <Input
+                              value={selectedNode.getAttribute("name") || ""}
+                              onChange={(e) =>
+                                changeAttr("name", e.target.value)
+                              }
+                            />
+                            <small>The key used to store content.</small>
+                          </Label>
+                          <Label>
+                            Label{" "}
+                            <span className="input-locale">
+                              {project.locale.toUpperCase()}
+                            </span>
+                            <Input
+                              value={
+                                localized(
+                                  selectedNode,
+                                  "title",
+                                  project.locale,
+                                ) || ""
+                              }
+                              onChange={(e) =>
+                                mutate((doc) =>
+                                  labelNode(
+                                    doc,
+                                    byPath(doc, selected),
+                                    e.target.value,
+                                    project.locale,
+                                  ),
+                                )
+                              }
+                            />
+                          </Label>
+                          {selectedNode.localName === "property" && (
                             <Label>
-                              Min. items
-                              <Input
-                                type="number"
-                                min="0"
-                                value={
-                                  selectedNode.getAttribute("minOccurs") || 0
-                                }
+                              Content type
+                              <Select
+                                value={selectedType}
                                 onChange={(e) =>
-                                  changeAttr("minOccurs", e.target.value)
+                                  changeAttr("type", e.target.value)
+                                }
+                              >
+                                {supportedTypes.map((type) => (
+                                  <option key={type}>{type}</option>
+                                ))}
+                              </Select>
+                            </Label>
+                          )}
+                          <Divider />
+                          <h3>Layout</h3>
+                          <Label>
+                            Column width
+                            <Select
+                              value={
+                                selectedNode.getAttribute("colspan") || "12"
+                              }
+                              onChange={(e) =>
+                                changeAttr("colspan", e.target.value)
+                              }
+                            >
+                              {[12, 8, 6, 4, 3, 2, 1].map((n) => (
+                                <option key={n} value={n}>
+                                  {n === 12
+                                    ? "Full width"
+                                    : n === 6
+                                      ? "Half width"
+                                      : n === 4
+                                        ? "One third"
+                                        : n + " columns"}{" "}
+                                  · {n}/12
+                                </option>
+                              ))}
+                            </Select>
+                          </Label>
+                          <div className="column-preview">
+                            {Array.from({ length: 12 }, (_, i) => (
+                              <span
+                                key={i}
+                                className={
+                                  i <
+                                  Number(
+                                    selectedNode.getAttribute("colspan") || 12,
+                                  )
+                                    ? "filled"
+                                    : ""
                                 }
                               />
-                            </Label>
-                            <Label>
-                              Max. items
-                              <Input
-                                type="number"
-                                min="1"
-                                value={
-                                  selectedNode.getAttribute("maxOccurs") || 999
-                                }
-                                onChange={(e) =>
-                                  changeAttr("maxOccurs", e.target.value)
-                                }
-                              />
-                            </Label>
+                            ))}
                           </div>
-                          <Button
-                            className="plain-action"
-                            onClick={() => {
-                              setDrawerOpen(true);
-                            }}
-                          >
-                            Edit nested types in XML
-                          </Button>
+                          <Divider />
+                          <h3>Behavior</h3>
+                          <Label className="checkbox-setting">
+                            <span>
+                              Required field
+                              <small>Content must be provided.</small>
+                            </span>
+                            <Input
+                              type="checkbox"
+                              checked={
+                                selectedNode.getAttribute("mandatory") ===
+                                "true"
+                              }
+                              onChange={(e) =>
+                                changeAttr("mandatory", e.target.checked)
+                              }
+                            />
+                          </Label>
+                          <ConditionInput
+                            key={selected + "-visible"}
+                            id="visibility-condition"
+                            label="Visibility condition"
+                            value={
+                              selectedNode.getAttribute("visibleCondition") ||
+                              ""
+                            }
+                            onChange={(value) =>
+                              changeAttr("visibleCondition", value)
+                            }
+                            suggestions={conditionOptions}
+                            section={selectedNode.localName === "section"}
+                          />
+                          {selectedNode.localName !== "section" && (
+                            <ConditionInput
+                              key={selected + "-disabled"}
+                              id="disabled-condition"
+                              label="Disabled condition"
+                              value={
+                                selectedNode.getAttribute(
+                                  "disabledCondition",
+                                ) || ""
+                              }
+                              onChange={(value) =>
+                                changeAttr("disabledCondition", value)
+                              }
+                              suggestions={conditionOptions}
+                            />
+                          )}
+                          {["block", "image_map"].includes(selectedType) && (
+                            <>
+                              <Label>
+                                Default type
+                                <Input
+                                  value={
+                                    selectedNode.getAttribute("default-type") ||
+                                    ""
+                                  }
+                                  onChange={(e) =>
+                                    changeAttr("default-type", e.target.value)
+                                  }
+                                />
+                              </Label>
+                              <div className="paired">
+                                <Label>
+                                  Min. items
+                                  <Input
+                                    type="number"
+                                    min="0"
+                                    value={
+                                      selectedNode.getAttribute("minOccurs") ||
+                                      0
+                                    }
+                                    onChange={(e) =>
+                                      changeAttr("minOccurs", e.target.value)
+                                    }
+                                  />
+                                </Label>
+                                <Label>
+                                  Max. items
+                                  <Input
+                                    type="number"
+                                    min="1"
+                                    value={
+                                      selectedNode.getAttribute("maxOccurs") ||
+                                      999
+                                    }
+                                    onChange={(e) =>
+                                      changeAttr("maxOccurs", e.target.value)
+                                    }
+                                  />
+                                </Label>
+                              </div>
+                              <Button
+                                className="plain-action"
+                                onClick={() => {
+                                  setDrawerOpen(true);
+                                }}
+                              >
+                                Edit nested types in XML
+                              </Button>
+                            </>
+                          )}
                         </>
                       )}
-                    </>
-                  )}
-                  <Divider />
-                  <h3>Parameters</h3>
-                  {renderParams(child(selectedNode, "params"))}
-                  {parameterDraft()}
-                  {paramDraft?.target !== null && (
-                    <button
-                      type="button"
-                      className="parameter-add"
-                      onClick={() =>
-                        setParamDraft({ target: null, name: "", value: "" })
-                      }
-                    >
-                      <Icon name="su-plus" size={12} /> Add parameter
-                    </button>
-                  )}
-                  <Divider />
-                  <div className="field-actions">
-                    <Button
-                      onClick={() =>
-                        mutate((doc) => {
-                          const node = byPath(doc, selected);
-                          const copy = node.cloneNode(true);
-                          if (copy.hasAttribute("name")) {
-                            let name = copy.getAttribute("name") + "Copy";
-                            const names = Array.from(
-                              doc.getElementsByTagName("*"),
-                            ).map((n) => n.getAttribute("name"));
-                            while (names.includes(name)) name += "Copy";
-                            copy.setAttribute("name", name);
+                      <Divider />
+                      <h3>Parameters</h3>
+                      {renderParams(child(selectedNode, "params"))}
+                      {parameterDraft()}
+                      {paramDraft?.target !== null && (
+                        <button
+                          type="button"
+                          className="parameter-add"
+                          onClick={() =>
+                            setParamDraft({ target: null, name: "", value: "" })
                           }
-                          node.parentNode.insertBefore(copy, node.nextSibling);
-                          setSelected(nodePath(copy));
-                        })
-                      }
-                    >
-                      Duplicate field
-                    </Button>
-                    <Button
-                      className="delete-button"
-                      onClick={() =>
-                        mutate((doc) => {
-                          const node = byPath(doc, selected);
-                          node.parentNode.removeChild(node);
-                          setSelected(null);
-                        })
-                      }
-                    >
-                      <Icon name="trash" size={15} />
-                      Delete
-                    </Button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="inspector-content">
-                <p>{project.active}</p>
-                <p>
-                  Select a field to edit its properties, or edit the XML source
-                  directly.
-                </p>
-                <Label>
-                  Template key
-                  <Input
-                    value={
-                      raw
-                        ? child(raw.documentElement, "key")?.textContent || ""
-                        : ""
-                    }
-                    placeholder="No template key"
-                    onChange={(e) =>
-                      mutate((doc) => {
-                        let key = child(doc.documentElement, "key");
-                        if (!key) {
-                          key = doc.createElementNS(NS, "key");
-                          doc.documentElement.insertBefore(
-                            key,
-                            doc.documentElement.firstChild,
-                          );
+                        >
+                          <Icon name="su-plus" size={12} /> Add parameter
+                        </button>
+                      )}
+                      <Divider />
+                      <div className="field-actions">
+                        <Button
+                          onClick={() =>
+                            mutate((doc) => {
+                              const node = byPath(doc, selected);
+                              const copy = node.cloneNode(true);
+                              if (copy.hasAttribute("name")) {
+                                let name = copy.getAttribute("name") + "Copy";
+                                const names = Array.from(
+                                  doc.getElementsByTagName("*"),
+                                ).map((n) => n.getAttribute("name"));
+                                while (names.includes(name)) name += "Copy";
+                                copy.setAttribute("name", name);
+                              }
+                              node.parentNode.insertBefore(
+                                copy,
+                                node.nextSibling,
+                              );
+                              setSelected(nodePath(copy));
+                            })
+                          }
+                        >
+                          Duplicate field
+                        </Button>
+                        <Button
+                          className="delete-button"
+                          onClick={() =>
+                            mutate((doc) => {
+                              const node = byPath(doc, selected);
+                              node.parentNode.removeChild(node);
+                              setSelected(null);
+                            })
+                          }
+                        >
+                          <Icon name="trash" size={15} />
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="inspector-content">
+                    <p>{project.active}</p>
+                    <p>
+                      Select a field to edit its properties, or edit the XML
+                      source directly.
+                    </p>
+                    <Label>
+                      Template key
+                      <Input
+                        value={
+                          raw
+                            ? child(raw.documentElement, "key")?.textContent ||
+                              ""
+                            : ""
                         }
-                        key.textContent = e.target.value;
-                      })
-                    }
-                  />
-                </Label>
-                {metadataFields(raw?.documentElement, null, "Template title")}
-                <Divider />
+                        placeholder="No template key"
+                        onChange={(e) =>
+                          mutate((doc) => {
+                            let key = child(doc.documentElement, "key");
+                            if (!key) {
+                              key = doc.createElementNS(NS, "key");
+                              doc.documentElement.insertBefore(
+                                key,
+                                doc.documentElement.firstChild,
+                              );
+                            }
+                            key.textContent = e.target.value;
+                          })
+                        }
+                      />
+                    </Label>
+                    {metadataFields(
+                      raw?.documentElement,
+                      null,
+                      "Template title",
+                    )}
+                    <Divider />
+                  </div>
+                )}
               </div>
-            )}
-            <div className="inspector-bottom">
-              <Button onClick={() => setSelected(null)}>
-                Template settings
-              </Button>
-            </div>
-          </div>
-        </aside>
-        {splitter(2, "Resize property settings")}
+            </aside>
+            {splitter(2, "Resize property settings")}
+          </>
+        )}
         <main className="live-preview">
           <div className="preview-toolbar">
             <div>
@@ -1858,8 +2015,20 @@ export default function App() {
               >
                 <option value="en">English</option>
                 <option value="de">Deutsch</option>
-                <option value="fr">Français</option>
               </Select>
+              <button
+                type="button"
+                className={
+                  "data-toggle builder-toolbar-action" +
+                  (showData ? " builder-primary" : "")
+                }
+                aria-pressed={showData}
+                aria-controls="preview-form-data"
+                onClick={() => setShowData(!showData)}
+              >
+                <Icon name="su-code" size={14} />
+                <span>{showData ? "Hide" : "Inspect"} form data</span>
+              </button>
             </div>
           </div>
           <div
@@ -1873,8 +2042,13 @@ export default function App() {
                   <div className="error-panel" role="alert">
                     <strong>XML needs attention</strong>
                     <p>{liveResult.error}</p>
-                    <Button onClick={() => setDrawerOpen(true)}>
-                      Open XML editor
+                    <Button
+                      onClick={() => {
+                        setProject({ ...project, previewOnly: false });
+                        setDrawerOpen(true);
+                      }}
+                    >
+                      Open {project.previewOnly ? "in editor" : "XML editor"}
                     </Button>
                   </div>
                 ) : unsupported.length ? (
@@ -1887,6 +2061,7 @@ export default function App() {
                       JSON.stringify(project.files) +
                       (previewHover?.key || "") +
                       previewFile +
+                      previewRevision +
                       project.locale
                     }
                   >
@@ -1896,18 +2071,13 @@ export default function App() {
                         locale={project.locale}
                         data={data}
                         onData={previewHover ? () => {} : setData}
+                        onFieldFocus={focusPreviewField}
                       />
                     </div>
                   </PreviewBoundary>
                 )}
-                <Button
-                  className="data-toggle"
-                  onClick={() => setShowData(!showData)}
-                >
-                  {showData ? "Hide" : "Inspect"} form data
-                </Button>
                 {showData && (
-                  <pre className="form-data">
+                  <pre className="form-data" id="preview-form-data">
                     {JSON.stringify(data, null, 2)}
                   </pre>
                 )}
@@ -1916,7 +2086,7 @@ export default function App() {
           </div>
         </main>
       </div>
-      {drawerOpen && (
+      {!project.previewOnly && drawerOpen && (
         <section
           className="xml-drawer"
           style={{ height: drawerHeight }}
@@ -2115,7 +2285,7 @@ export default function App() {
         visible={!!notice}
         onCloseClick={() => setNotice("")}
       />
-      {tourOpen && (
+      {!project.previewOnly && tourOpen && (
         <Walkthrough
           onClose={() => setTourOpen(false)}
           onStep={(step) => {
@@ -2241,9 +2411,35 @@ export default function App() {
             ) : dialog === "share" ? (
               <>
                 <p>
-                  All {Object.keys(project.files).length} XML files travel in
-                  the URL fragment. No upload, account, or server needed.
+                  All {Object.keys(project.files).length} XML files and form
+                  data, including added blocks, travel in the URL fragment. No
+                  upload, account, or server needed.
                 </p>
+                <Label className="checkbox-setting">
+                  <span>
+                    Form preview only
+                    <small>
+                      Hide the field library, structure and settings.
+                    </small>
+                  </span>
+                  <Input
+                    type="checkbox"
+                    checked={sharePreviewOnly}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      try {
+                        const link = createShareLink(checked);
+                        setSharePreviewOnly(checked);
+                        setShareLink(link);
+                        setNotice(
+                          "Link updated. Use Copy link to share this view.",
+                        );
+                      } catch (error) {
+                        setNotice(error.message);
+                      }
+                    }}
+                  />
+                </Label>
                 <Label>
                   Share link
                   <Input
@@ -2253,10 +2449,9 @@ export default function App() {
                   />
                 </Label>
                 <p className="setting-hint">
-                  Anyone with the link can open and edit a copy. Sample content
-                  and uploaded media are not included. Long projects may exceed
-                  some apps’ URL limits; export the project as JSON in that
-                  case.
+                  Anyone with the link can open and edit a copy. Uploaded media
+                  files are not included. Long projects may exceed some apps’
+                  URL limits; export the project as JSON in that case.
                 </p>
                 <footer>
                   <Button

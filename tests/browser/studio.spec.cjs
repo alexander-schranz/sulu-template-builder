@@ -25,6 +25,407 @@ async function clearPopovers(page) {
     await backdrop.last().click({ position: { x: 1, y: 1 }, force: true });
   }
 }
+test("condition autocomplete inserts root fields at the caret and shows live values", async ({
+  page,
+}) => {
+  await open(page);
+  await page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: "Headline", exact: true })
+    .fill("Live headline");
+  await page
+    .locator(".native-tree-row")
+    .filter({ hasText: "Description" })
+    .click();
+  const condition = page.getByLabel("Visibility condition", { exact: true });
+  await condition.fill("headl");
+  const option = page
+    .getByRole("option")
+    .filter({ has: page.locator("code", { hasText: /^headline$/ }) });
+  await expect(option).toContainText('"Live headline"');
+  await page.screenshot({ path: "test-results/condition-autocomplete.png" });
+  await condition.press("Enter");
+  await expect(condition).toHaveValue("headline");
+  await condition.fill("theme == 'dark' OR headl == 'Live headline'");
+  await condition.evaluate((element) => {
+    const position = element.value.indexOf("headl") + 3;
+    element.setSelectionRange(position, position);
+  });
+  await condition.press("ArrowRight");
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(condition).toHaveValue(
+    "theme == 'dark' OR headline == 'Live headline'",
+  );
+  await drawer(page);
+  await expect(page.getByLabel("XML source")).toHaveValue(
+    /visibleCondition="theme == 'dark' OR headline == 'Live headline'"/,
+  );
+});
+
+test("condition autocomplete respects nested blocks and the section condition context", async ({
+  page,
+}) => {
+  const xml = `<template xmlns="http://schemas.sulu.io/template/template"><key>conditions</key><properties>
+    <property name="rootTitle" type="text_line"/>
+    <block name="outer" default-type="hero"><types><type name="hero"><properties>
+      <property name="showImage" type="checkbox"/>
+      <block name="inner" default-type="text"><types><type name="text"><properties>
+        <property name="caption" type="text_line"/>
+        <section name="details"><properties><property name="copy" type="text_area"/></properties></section>
+      </properties></type></types></block>
+    </properties></type></types></block>
+  </properties></template>`;
+  await page.goto(
+    "/" +
+      encode({
+        version: 1,
+        files: { "pages/conditions.xml": xml },
+        active: "pages/conditions.xml",
+        locale: "en",
+      }),
+  );
+  await page.locator(".block-type-tab").filter({ hasText: "hero" }).click();
+  await page.locator(".block-type-tab").filter({ hasText: "text" }).click();
+  await page.locator(".native-tree-row").filter({ hasText: /^copy/ }).click();
+  const condition = page.getByLabel("Visibility condition", { exact: true });
+  await condition.fill("__parent.");
+  await expect(
+    page
+      .getByRole("option")
+      .filter({ has: page.locator("code", { hasText: /^__parent.caption$/ }) }),
+  ).toContainText("Current block");
+  await expect(
+    page.getByRole("option").filter({
+      has: page.locator("code", { hasText: /^__parent.__parent.showImage$/ }),
+    }),
+  ).toContainText("Enclosing block 1");
+  await expect(
+    page.getByRole("option").filter({
+      has: page.locator("code", { hasText: /^__parent.rootTitle$/ }),
+    }),
+  ).toHaveCount(0);
+  await condition.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await page
+    .locator(".native-tree-row")
+    .filter({ hasText: /^details/ })
+    .click();
+  await condition.fill("__parent.");
+  await expect(
+    page.getByRole("option").filter({
+      has: page.locator("code", { hasText: /^__parent.rootTitle$/ }),
+    }),
+  ).toContainText("Root form");
+  await expect(
+    page
+      .getByRole("option")
+      .filter({ has: page.locator("code", { hasText: /^__parent.caption$/ }) }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByLabel("Disabled condition", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("preview focus selects section fields without interrupting typing", async ({
+  page,
+}) => {
+  await open(page);
+  await page
+    .locator(".native-tree-row")
+    .filter({ hasText: "Description" })
+    .click();
+  await page.locator(".inspector").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const headline = page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: "Headline", exact: true });
+  await headline.focus();
+  await expect(page.getByLabel(/^Field name/)).toHaveValue("headline");
+  await expect
+    .poll(() =>
+      page.locator(".inspector").evaluate((element) => element.scrollTop),
+    )
+    .toBe(0);
+  await expect(page.locator(".native-tree-row.is-active")).toContainText(
+    "Headline",
+  );
+  await headline.pressSequentially("Keep typing");
+  await expect(headline).toBeFocused();
+  await expect(headline).toHaveValue("Keep typing");
+});
+
+test("preview focus expands nested block types and also selects checkbox fields", async ({
+  page,
+}) => {
+  const xml = `<template xmlns="http://schemas.sulu.io/template/template"><key>focus</key><properties>
+    <block name="outer" default-type="hero" minOccurs="1"><types><type name="hero"><properties>
+      <block name="inner" default-type="text" minOccurs="1"><types><type name="text"><properties>
+        <property name="caption" type="text_line"><meta><title lang="en">Caption</title></meta></property>
+        <property name="enabled" type="checkbox"><meta><title lang="en">Enabled</title></meta></property>
+      </properties></type></types></block>
+    </properties></type></types></block>
+  </properties></template>`;
+  await page.goto(
+    "/" +
+      encode({
+        version: 1,
+        files: { "pages/focus.xml": xml },
+        active: "pages/focus.xml",
+        locale: "en",
+      }),
+  );
+  await expect(
+    page.locator(".native-tree-row").filter({ hasText: "Caption" }),
+  ).toHaveCount(0);
+  const caption = page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: "Caption", exact: true });
+  await caption.focus();
+  await expect(page.locator(".native-tree-row.is-active")).toContainText(
+    "Caption",
+  );
+  await expect(page.getByLabel(/^Field name/)).toHaveValue("caption");
+  await expect(caption).toBeFocused();
+  await page.locator(".sulu-preview").getByRole("checkbox").focus();
+  await expect(page.getByLabel(/^Field name/)).toHaveValue("enabled");
+  await expect(page.locator(".native-tree-row.is-active")).toContainText(
+    "Enabled",
+  );
+});
+
+test("preview focus in a global block highlights its reference without switching files", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("button", { name: /Add block/ }).click();
+  const heading = page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: "Heading", exact: true });
+  await heading.focus();
+  await expect(page.getByLabel(/^Field name/)).toHaveValue("content");
+  await expect(page.locator(".block-type-tab.is-selected")).toContainText(
+    "text",
+  );
+  await expect(page.locator(".structure-current-file")).toHaveText(
+    "pages/default.xml",
+  );
+  await expect(heading).toBeFocused();
+});
+
+test("URL hashes and shared links restore entered values and added blocks in a fresh context", async ({
+  page,
+  browser,
+}) => {
+  await open(page);
+  await page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: /Page title/ })
+    .fill("Shared preview");
+  await page.getByRole("button", { name: /Add block/ }).click();
+  await page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: "Heading", exact: true })
+    .fill("First block");
+  await page.locator(".ck-editor__editable").fill("Rich text content");
+  await page.getByRole("button", { name: /Add block/ }).click();
+  await page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: "Heading", exact: true })
+    .last()
+    .fill("Second block");
+  await expect
+    .poll(
+      () =>
+        decode(new URL(page.url()).hash).formData?.["pages/default.xml"].content
+          ?.length,
+    )
+    .toBe(2);
+  await page.reload();
+  await page.getByRole("button", { name: /Expand all blocks/ }).click();
+  await expect(
+    page.locator(".sulu-preview").getByRole("textbox", { name: /Page title/ }),
+  ).toHaveValue("Shared preview");
+  await expect(
+    page
+      .locator(".sulu-preview")
+      .getByRole("textbox", { name: "Heading", exact: true })
+      .first(),
+  ).toHaveValue("First block");
+  await expect(
+    page
+      .locator(".sulu-preview")
+      .getByRole("textbox", { name: "Heading", exact: true })
+      .last(),
+  ).toHaveValue("Second block");
+  await page
+    .getByRole("button", { name: "Share template", exact: true })
+    .click();
+  const link = await page
+    .getByLabel("Share link", { exact: true })
+    .inputValue();
+  const freshContext = await browser.newContext();
+  const fresh = await freshContext.newPage();
+  await fresh.goto(link);
+  await fresh.getByRole("button", { name: "Skip tour", exact: true }).click();
+  await fresh.getByRole("button", { name: /Expand all blocks/ }).click();
+  await expect(
+    fresh.locator(".sulu-preview").getByRole("textbox", { name: /Page title/ }),
+  ).toHaveValue("Shared preview");
+  await expect(
+    fresh
+      .locator(".sulu-preview")
+      .getByRole("textbox", { name: "Heading", exact: true })
+      .first(),
+  ).toHaveValue("First block");
+  await expect(
+    fresh
+      .locator(".sulu-preview")
+      .getByRole("textbox", { name: "Heading", exact: true })
+      .last(),
+  ).toHaveValue("Second block");
+  await expect(fresh.locator(".ck-editor__editable").first()).toContainText(
+    "Rich text content",
+  );
+  await freshContext.close();
+});
+
+test("preview-only share links hide editing columns and retain data when opening the editor", async ({
+  page,
+  browser,
+}) => {
+  await open(page);
+  await page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: /Page title/ })
+    .fill("Preview only");
+  await page
+    .getByRole("button", { name: "Share template", exact: true })
+    .click();
+  await page.getByRole("checkbox", { name: /Form preview only/ }).check();
+  const link = await page
+    .getByLabel("Share link", { exact: true })
+    .inputValue();
+  expect(decode(new URL(link).hash).previewOnly).toBe(true);
+  await expect(page.locator(".library")).toBeVisible();
+  const freshContext = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+  });
+  const fresh = await freshContext.newPage();
+  await fresh.goto(link);
+  await expect(fresh.locator(".sulu-preview")).toBeVisible();
+  await expect(
+    fresh.locator(".library,.structure-pane,.inspector"),
+  ).toHaveCount(0);
+  await expect(fresh.getByRole("separator")).toHaveCount(0);
+  await expect(
+    fresh.getByRole("button", { name: "Skip tour", exact: true }),
+  ).toHaveCount(0);
+  const title = fresh
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: /Page title/ });
+  await expect(title).toHaveValue("Preview only");
+  await title.fill("Edited in preview");
+  await fresh.screenshot({ path: "test-results/preview-only-share.png" });
+  await fresh.reload();
+  await expect(title).toHaveValue("Edited in preview");
+  await fresh
+    .getByRole("button", { name: "Open in editor", exact: true })
+    .click();
+  await fresh.getByRole("button", { name: "Skip tour", exact: true }).click();
+  await expect(fresh.locator(".library")).toBeVisible();
+  await expect(title).toHaveValue("Edited in preview");
+  expect(decode(new URL(fresh.url()).hash).previewOnly).toBeUndefined();
+  await freshContext.close();
+});
+
+test("sharing after switching files preserves each file's form data", async ({
+  page,
+}) => {
+  await open(page);
+  await page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: /Page title/ })
+    .fill("Parent content");
+  await page.locator(".block-type-tab").first().click();
+  await page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: "Heading", exact: true })
+    .fill("Block content");
+  await page.reload();
+  await expect(
+    page
+      .locator(".sulu-preview")
+      .getByRole("textbox", { name: "Heading", exact: true }),
+  ).toHaveValue("Block content");
+  await page
+    .getByRole("button", { name: "Back to default.xml", exact: true })
+    .click();
+  await expect(
+    page.locator(".sulu-preview").getByRole("textbox", { name: /Page title/ }),
+  ).toHaveValue("Parent content");
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await expect(
+    page.locator(".sulu-preview").getByRole("textbox", { name: /Page title/ }),
+  ).toHaveValue("Parent content");
+});
+
+test("data-only hash changes and JSON imports replace preview values without changing XML", async ({
+  page,
+}) => {
+  await open(page);
+  const title = page
+    .locator(".sulu-preview")
+    .getByRole("textbox", { name: /Page title/ });
+  await title.fill("Before import");
+  const next = decode(new URL(page.url()).hash);
+  next.formData["pages/default.xml"].title = "Loaded from hash";
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, encode(next));
+  await expect(title).toHaveValue("Loaded from hash");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export project", exact: true }).click(),
+  ]);
+  const exported = JSON.parse(
+    require("node:fs").readFileSync(await download.path(), "utf8"),
+  );
+  expect(exported.formData["pages/default.xml"].title).toBe("Loaded from hash");
+  exported.formData["pages/default.xml"].title = "Imported JSON";
+  await page.locator('input[accept=".xml,.json"]').setInputFiles({
+    name: "project.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(exported)),
+  });
+  await expect(title).toHaveValue("Imported JSON");
+});
+
+test("inspect form data uses the builder toolbar style and a pressed state", async ({
+  page,
+}) => {
+  await open(page);
+  const inspect = page.getByRole("button", {
+    name: "Inspect form data",
+    exact: true,
+  });
+  await expect(inspect).toHaveCSS("border-top-width", "0px");
+  await expect(inspect).toHaveCSS("color", "rgb(17, 42, 70)");
+  await expect(inspect).toHaveAttribute("aria-pressed", "false");
+  await inspect.click();
+  const hide = page.getByRole("button", {
+    name: "Hide form data",
+    exact: true,
+  });
+  await expect(hide).toHaveAttribute("aria-pressed", "true");
+  await expect(hide).toHaveCSS("background-color", "rgb(17, 42, 70)");
+  await expect(page.locator(".form-data")).toBeVisible();
+  await hide.click();
+  await expect(page.locator(".form-data")).toHaveCount(0);
+});
+
 test("four resizable panes keep the native grey form preview live", async ({
   page,
 }) => {

@@ -28,9 +28,9 @@ Start a fresh `default` template with only title and URL, or undo changes to ret
 
 ## Share the whole project with a link
 
-Your first edit adds a compressed `#…` fragment to the URL. It updates automatically as you work and contains all project XML files. Bookmark the address, send it to someone else, or reload it to continue editing. You can also download XML or export the whole project.
+Your first edit adds a compressed `#…` fragment to the URL. It updates automatically as you work and contains all project XML files and each file’s preview data, including entered values and added blocks. Bookmark the address, send it to someone else, or reload it to continue editing. Choose **Form preview only** in the share dialog to hide the three editing columns when someone opens your link. You can also download XML or export the whole project, including preview data, as JSON.
 
-Everything runs in the browser. Templates are not uploaded to an application backend, and project data is not saved in browser storage. Preview content and uploaded sample media stay separate from the shared XML.
+Everything runs in the browser. Templates are not uploaded to an application backend, and project data is not saved in browser storage. Uploaded media files stay in the current browser session and are not embedded in shared links.
 
 ## A guided first visit
 

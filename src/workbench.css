@@ -548,10 +548,6 @@
 .settings-scroll {
   padding: 18px;
 }
-.inspector-bottom {
-  margin: 0;
-  padding: 12px 18px;
-}
 @media (max-width: 1000px) {
   .library-scroll,
   .structure-heading {

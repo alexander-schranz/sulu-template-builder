@@ -49,6 +49,35 @@ linkTypeRegistry.add("external", ExternalLinkTypeOverlay, "External link", {
   allowed_rel: ["nofollow", "noopener", "noreferrer"],
 });
 const registry = Fields.fieldRegistry;
+const PreviewFocusContext = React.createContext(null);
+const handledPreviewEvents = new WeakSet();
+function registerPreviewField(name, Component, options = {}) {
+  function PreviewField(props) {
+    const onFieldFocus = React.useContext(PreviewFocusContext);
+    const handleFocus = (event) => {
+      // Nested block fields and portalled controls bubble through multiple fields.
+      // Let the closest field report the event without stopping native handlers.
+      if (
+        !onFieldFocus ||
+        props.formInspector?.options?.__block ||
+        handledPreviewEvents.has(event.nativeEvent)
+      )
+        return;
+      handledPreviewEvents.add(event.nativeEvent);
+      onFieldFocus(props.schemaPath);
+    };
+    return (
+      <div
+        style={{ display: "contents" }}
+        onFocus={handleFocus}
+        onClick={handleFocus}
+      >
+        <Component {...props} />
+      </div>
+    );
+  }
+  registry.add(name, PreviewField, options);
+}
 const types = {
   text_line: Fields.Input,
   text_area: Fields.TextArea,
@@ -74,21 +103,21 @@ const types = {
   smart_content: Fields.SmartContent,
 };
 Object.entries(types).forEach(([name, component]) =>
-  registry.add(
+  registerPreviewField(
     name,
     component,
     name === "resource_locator" ? { defaultMode: "full" } : {},
   ),
 );
-registry.add("date", Fields.DatePicker, {
+registerPreviewField("date", Fields.DatePicker, {
   dateFormat: true,
   timeFormat: false,
 });
-registry.add("time", Fields.DatePicker, {
+registerPreviewField("time", Fields.DatePicker, {
   dateFormat: false,
   timeFormat: true,
 });
-registry.add("datetime", Fields.DatePicker, {
+registerPreviewField("datetime", Fields.DatePicker, {
   dateFormat: true,
   timeFormat: true,
 });
@@ -113,8 +142,8 @@ Object.entries({
       },
     },
   };
-  registry.add(name + "_selection", Fields.Selection, options);
-  registry.add(
+  registerPreviewField(name + "_selection", Fields.Selection, options);
+  registerPreviewField(
     "single_" + name + "_selection",
     Fields.SingleSelection,
     options,
@@ -255,7 +284,7 @@ export class PreviewBoundary extends React.Component {
     );
   }
 }
-export function SuluPreview({ schema, locale, data, onData }) {
+export function SuluPreview({ schema, locale, data, onData, onFieldFocus }) {
   const [store] = React.useState(
     () =>
       new Fields.MemoryFormStore(
@@ -273,5 +302,9 @@ export function SuluPreview({ schema, locale, data, onData }) {
       store.destroy();
     };
   }, [store]);
-  return <Form store={store} onSubmit={() => {}} />;
+  return (
+    <PreviewFocusContext.Provider value={onFieldFocus}>
+      <Form store={store} onSubmit={() => {}} />
+    </PreviewFocusContext.Provider>
+  );
 }

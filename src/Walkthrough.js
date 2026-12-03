@@ -43,7 +43,7 @@ const steps = [
     targets: ['button[aria-label="Share template"]'],
     icon: "su-share",
     title: "Your project travels in the URL",
-    text: "After your first edit, the URL fragment updates automatically. Copy the address or use Share to send the whole project. New project gives you a fresh default template with title and URL.",
+    text: "The URL fragment keeps your XML and form data, including added blocks. Copy the address or use Share, where Form preview only creates a link without the editing columns. New project gives you a fresh default template with title and URL.",
     hint: "Bookmark the URL to keep your work",
   },
 ];
