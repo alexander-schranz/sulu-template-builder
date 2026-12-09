@@ -278,19 +278,6 @@ export default function App() {
       return result;
     }
   }, [result, previewHover, source, project, previewFile]);
-  const unsupported = useMemo(() => {
-    const found = new Set();
-    function visit(schema) {
-      Object.values(schema || {}).forEach((e) => {
-        if (e.type !== "section" && !supportedTypes.includes(e.type))
-          found.add(e.type);
-        visit(e.items);
-        Object.values(e.types || {}).forEach((t) => visit(t.form));
-      });
-    }
-    visit(liveResult.schema);
-    return [...found];
-  }, [liveResult]);
   function projectSnapshot() {
     const stored = { ...fileData.current, [project.active]: data };
     return {
@@ -2050,10 +2037,6 @@ export default function App() {
                     >
                       Open {project.previewOnly ? "in editor" : "XML editor"}
                     </Button>
-                  </div>
-                ) : unsupported.length ? (
-                  <div role="alert">
-                    Unregistered field types: {unsupported.join(", ")}
                   </div>
                 ) : (
                   <PreviewBoundary

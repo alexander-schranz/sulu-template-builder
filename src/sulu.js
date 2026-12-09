@@ -5,26 +5,42 @@ import FieldBlocks from "sulu-admin-bundle/containers/FieldBlocks/FieldBlocks";
 import ImageMap from "sulu-media-bundle/containers/Form/fields/ImageMap";
 import SingleMediaSelection from "sulu-media-bundle/containers/Form/fields/SingleMediaSelection";
 import MediaSelection from "sulu-media-bundle/containers/Form/fields/MediaSelection";
+import TeaserSelection from "sulu-page-bundle/containers/Form/fields/TeaserSelection";
+import { teaserProviderRegistry } from "sulu-page-bundle/containers/TeaserSelection";
+import {
+  listAdapterRegistry,
+  listFieldTransformerRegistry,
+  TableAdapter,
+  StringFieldTransformer,
+} from "sulu-admin-bundle/containers/List";
 import ResourceLocator from "sulu-route-bundle/containers/Form/fields/ResourceLocator";
 import CKEditor5 from "sulu-admin-bundle/containers/TextEditor/adapters/CKEditor5";
 import textEditorRegistry from "sulu-admin-bundle/containers/TextEditor/registries/textEditorRegistry";
 import { setTranslations } from "sulu-admin-bundle/utils/Translator";
 import initializeJexl from "sulu-admin-bundle/utils/jexl/initializeJexl";
 import smartContentConfigStore from "sulu-admin-bundle/containers/SmartContent/stores/smartContentConfigStore";
-import { resourceFixtures, resourceItems } from "./content-fixtures";
+import {
+  resourceFixtures,
+  resourceItems,
+  teaserItems,
+} from "./content-fixtures";
 import Config from "sulu-admin-bundle/services/Config";
 import resourceRouteRegistry from "sulu-admin-bundle/services/ResourceRequester/registries/resourceRouteRegistry";
 import localizationStore from "sulu-admin-bundle/stores/localizationStore";
 import { media } from "./media";
 import adminTranslations from "../vendor/sulu/sulu/src/Sulu/Bundle/AdminBundle/Resources/translations/admin.en.json";
 import mediaTranslations from "../vendor/sulu/sulu/src/Sulu/Bundle/MediaBundle/Resources/translations/admin.en.json";
+import pageTranslations from "../vendor/sulu/sulu/packages/page/translations/admin.en.json";
 const routeTranslations = {};
 import linkTypeRegistry from "sulu-admin-bundle/containers/Link/registries/linkTypeRegistry";
 import ExternalLinkTypeOverlay from "sulu-admin-bundle/containers/Link/overlays/ExternalLinkTypeOverlay";
 
 configure({ enforceActions: "never" });
 Config.fallbackLocale = "en";
-Config.endpoints = { items: "/__studio/studio.items" };
+Config.endpoints = {
+  items: "/__studio/studio.items",
+  profileSettings: "/__studio/studio.profile-settings",
+};
 const smartConfig = {
   audienceTargeting: false,
   categories: false,
@@ -40,7 +56,12 @@ localizationStore.setLocalizations([
   { locale: "de", language: "de", localization: "Deutsch" },
 ]);
 setTranslations(
-  { ...adminTranslations, ...mediaTranslations, ...routeTranslations },
+  {
+    ...adminTranslations,
+    ...mediaTranslations,
+    ...pageTranslations,
+    ...routeTranslations,
+  },
   "en",
 );
 initializeJexl();
@@ -48,6 +69,20 @@ linkTypeRegistry.add("external", ExternalLinkTypeOverlay, "External link", {
   allowed_targets: ["_self", "_blank"],
   allowed_rel: ["nofollow", "noopener", "noreferrer"],
 });
+listAdapterRegistry.add("table", TableAdapter);
+listFieldTransformerRegistry.add("string", new StringFieldTransformer());
+for (const [resource, title] of [
+  ["pages", "Pages"],
+  ["articles", "Articles"],
+]) {
+  teaserProviderRegistry.add(resource, {
+    title,
+    overlayTitle: "Select " + resource,
+    resourceKey: resource,
+    listAdapter: "table",
+    displayProperties: ["title"],
+  });
+}
 const registry = Fields.fieldRegistry;
 const PreviewFocusContext = React.createContext(null);
 const handledPreviewEvents = new WeakSet();
@@ -101,6 +136,7 @@ const types = {
   single_icon_selection: Fields.SingleIconSelection,
   link: Fields.Link,
   smart_content: Fields.SmartContent,
+  teaser_selection: TeaserSelection,
 };
 Object.entries(types).forEach(([name, component]) =>
   registerPreviewField(
@@ -165,6 +201,7 @@ resourceRouteRegistry.setEndpoints({
       },
     ]),
   ),
+  teasers: { routes: { list: "studio.teasers" } },
   media: { routes: { detail: "studio.media", list: "studio.media-list" } },
   collections: {
     routes: { detail: "studio.collections", list: "studio.collections" },
@@ -193,6 +230,7 @@ window.fetch = async (input, init) => {
         sortable: true,
       },
     };
+  else if (name === "studio.profile-settings") body = {};
   else if (name === "studio.items")
     body = {
       _embedded: {
@@ -202,6 +240,8 @@ window.fetch = async (input, init) => {
         ),
       },
     };
+  else if (name === "studio.teasers")
+    body = { _embedded: { teasers: teaserItems(url.searchParams) } };
   else if (resourceRoute) {
     const [, resource, mode] = resourceRoute;
     const items = resourceItems(resource, url.searchParams);

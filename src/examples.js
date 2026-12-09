@@ -35,6 +35,13 @@ export const starterFiles = { "pages/default.xml": pageTemplate() };
 export const initialData = { title: "", url: "" };
 export const fieldTypes = [
   [
+    "teaser_selection",
+    "Teaser selection",
+    "Combine sample pages and articles",
+    "su-th-list",
+    "Content",
+  ],
+  [
     "smart_content",
     "Smart content",
     "Filter local sample content",

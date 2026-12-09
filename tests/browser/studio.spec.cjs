@@ -715,6 +715,7 @@ test("all supported palette fields share a native form without a backend", async
     "Image map",
     "Block",
     "Smart content",
+    "Teaser selection",
     "Page selection",
     "Single page",
     "Snippet selection",

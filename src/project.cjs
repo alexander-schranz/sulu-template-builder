@@ -180,7 +180,7 @@ function compile(files, filename, locale = "en") {
       };
       if (entry.colSpan < 1 || entry.colSpan > 12)
         throw new Error(name + ": colspan must be between 1 and 12");
-      ["visibleCondition", "disabledCondition"].forEach((k) => {
+      ["visibleCondition", "disabledCondition", "onInvalid"].forEach((k) => {
         if (el.hasAttribute(k)) entry[k] = el.getAttribute(k);
       });
       if (type === "section")
