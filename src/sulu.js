@@ -11,6 +11,7 @@ import {
   listAdapterRegistry,
   listFieldTransformerRegistry,
   TableAdapter,
+  TreeTableAdapter,
   StringFieldTransformer,
 } from "sulu-admin-bundle/containers/List";
 import ResourceLocator from "sulu-route-bundle/containers/Form/fields/ResourceLocator";
@@ -23,6 +24,8 @@ import {
   resourceFixtures,
   resourceItems,
   teaserItems,
+  smartContentItems,
+  smartContentConfigs,
 } from "./content-fixtures";
 import Config from "sulu-admin-bundle/services/Config";
 import resourceRouteRegistry from "sulu-admin-bundle/services/ResourceRequester/registries/resourceRouteRegistry";
@@ -30,6 +33,7 @@ import localizationStore from "sulu-admin-bundle/stores/localizationStore";
 import { media } from "./media";
 import adminTranslations from "../vendor/sulu/sulu/src/Sulu/Bundle/AdminBundle/Resources/translations/admin.en.json";
 import mediaTranslations from "../vendor/sulu/sulu/src/Sulu/Bundle/MediaBundle/Resources/translations/admin.en.json";
+import categoryTranslations from "../vendor/sulu/sulu/src/Sulu/Bundle/CategoryBundle/Resources/translations/admin.en.json";
 import pageTranslations from "../vendor/sulu/sulu/packages/page/translations/admin.en.json";
 const routeTranslations = {};
 import linkTypeRegistry from "sulu-admin-bundle/containers/Link/registries/linkTypeRegistry";
@@ -41,16 +45,11 @@ Config.endpoints = {
   items: "/__studio/studio.items",
   profileSettings: "/__studio/studio.profile-settings",
 };
-const smartConfig = {
-  audienceTargeting: false,
-  categories: false,
-  tags: false,
-  limit: true,
-  presentAs: true,
-  sorting: [{ name: "title", value: "sulu_admin.title" }],
-  types: [],
-};
-smartContentConfigStore.setConfig(new Proxy({}, { get: () => smartConfig }));
+smartContentConfigStore.setConfig(
+  new Proxy(smartContentConfigs, {
+    get: (configs, provider) => configs[provider] || configs.pages,
+  }),
+);
 localizationStore.setLocalizations([
   { locale: "en", language: "en", localization: "English" },
   { locale: "de", language: "de", localization: "Deutsch" },
@@ -60,6 +59,7 @@ setTranslations(
     ...adminTranslations,
     ...mediaTranslations,
     ...pageTranslations,
+    ...categoryTranslations,
     ...routeTranslations,
   },
   "en",
@@ -70,6 +70,7 @@ linkTypeRegistry.add("external", ExternalLinkTypeOverlay, "External link", {
   allowed_rel: ["nofollow", "noopener", "noreferrer"],
 });
 listAdapterRegistry.add("table", TableAdapter);
+listAdapterRegistry.add("tree_table", TreeTableAdapter);
 listFieldTransformerRegistry.add("string", new StringFieldTransformer());
 for (const [resource, title] of [
   ["pages", "Pages"],
@@ -224,7 +225,8 @@ window.fetch = async (input, init) => {
     body = {
       id: { label: "ID", type: "string", visibility: "no", sortable: true },
       title: {
-        label: "Title",
+        label:
+          url.searchParams.get("key") === "categories" ? "Category" : "Title",
         type: "string",
         visibility: "always",
         sortable: true,
@@ -234,7 +236,7 @@ window.fetch = async (input, init) => {
   else if (name === "studio.items")
     body = {
       _embedded: {
-        items: resourceItems(
+        items: smartContentItems(
           url.searchParams.get("provider") || "pages",
           url.searchParams,
         ),
@@ -246,7 +248,7 @@ window.fetch = async (input, init) => {
     const [, resource, mode] = resourceRoute;
     const items = resourceItems(resource, url.searchParams);
     body =
-      mode === "detail"
+      mode === "detail" && !url.searchParams.has("ids")
         ? items.find(
             (item) => item.id === Number(url.searchParams.get("id")),
           ) || items[0]
@@ -342,9 +344,20 @@ export function SuluPreview({ schema, locale, data, onData, onFieldFocus }) {
       store.destroy();
     };
   }, [store]);
+  // Editor focus and form-data updates must not reset native overlay drafts.
+  const focusRef = React.useRef(onFieldFocus);
+  focusRef.current = onFieldFocus;
+  const handleFieldFocus = React.useCallback(
+    (path) => focusRef.current?.(path),
+    [],
+  );
+  const form = React.useMemo(
+    () => <Form store={store} onSubmit={() => {}} />,
+    [store],
+  );
   return (
-    <PreviewFocusContext.Provider value={onFieldFocus}>
-      <Form store={store} onSubmit={() => {}} />
+    <PreviewFocusContext.Provider value={handleFieldFocus}>
+      {form}
     </PreviewFocusContext.Provider>
   );
 }

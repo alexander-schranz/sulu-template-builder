@@ -98,6 +98,9 @@ function fieldXml(type, name) {
   if (["single_select", "select"].includes(type))
     extra =
       '<params><param name="values" type="collection"><param name="first"><meta><title lang="en">First option</title></meta></param><param name="second"><meta><title lang="en">Second option</title></meta></param></param></params>';
+  if (type === "smart_content")
+    extra =
+      '<params><param name="provider" value="pages"/><param name="present_as" type="collection"><param name="cards"><meta><title lang="en">Cards</title></meta></param><param name="list"><meta><title lang="en">List</title></meta></param></param></params>';
   if (["block", "image_map"].includes(type))
     extra =
       '<types><type name="text"><meta><title lang="en">Text</title></meta><properties><property name="title" type="text_line"><meta><title lang="en">Title</title></meta></property></properties></type></types>';
